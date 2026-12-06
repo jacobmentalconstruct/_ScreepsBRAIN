@@ -1433,9 +1433,12 @@ class PlayerGUI:
             lines.append(f"{sp.get('name', '?')}: {sp.get('busyPct', 0)}% busy over {sp.get('windowTicks', 0)} ticks (since t={sp.get('windowStart', '?')})  {'SPAWNING ' + sp.get('spawning', '') if sp.get('spawning') else 'IDLE'}")
 
         lines.append(f"\n--- Remote ---")
-        for src in data.get("remoteSources", []):
-            ce = src.get("containerEnergy")
-            lines.append(f"  source {src['id']}: {'container e=' + str(ce) if ce is not None else 'no container'}")
+        remote_srcs = data.get("remoteSources") or {}
+        if isinstance(remote_srcs, dict):
+            for rm, sources in remote_srcs.items():
+                for src in (sources or []):
+                    ce = src.get("containerEnergy")
+                    lines.append(f"  {rm}/{src['id']}: {'container e=' + str(ce) if ce is not None else 'no container'}")
         lines.append(f"cumulative energy delivered home: {data.get('remoteDelivered', 0)}")
 
         text.insert("1.0", "\n".join(lines))
@@ -1583,12 +1586,13 @@ class PlayerGUI:
         li(f"Settler target: {data.get('settlerRoom') or 'OFF'}")
         li(f"Respawn boost: {'ON' if data.get('respawnBoost') else 'OFF'}")
         li(f"Help ally: {'OFF (disabled)' if data.get('helpAlly') is False else 'ON'}")
-        remote_srcs = tel.get("remoteSources", [])
-        if remote_srcs:
+        remote_srcs = tel.get("remoteSources") or {}
+        if isinstance(remote_srcs, dict) and remote_srcs:
             L.append("")
-            for src in remote_srcs:
-                ce = src.get("containerEnergy")
-                li(f"Remote source {src['id']}: container e={'none' if ce is None else ce}")
+            for rm, sources in remote_srcs.items():
+                for src in (sources or []):
+                    ce = src.get("containerEnergy")
+                    li(f"Remote source {rm}/{src['id']}: container e={'none' if ce is None else ce}")
             li(f"Cumulative energy delivered: {tel.get('remoteDelivered', 0):,}")
 
         # --- Player Bodies
