@@ -40,17 +40,24 @@ role.rmaintain.js       Cheap upgrader keeping a remote controller from downgrad
 
 ## Quick start
 
-### 1. Deploy game scripts
+### 1. Install as a sidecar
 
-Copy the bot's `.js` files to your Screeps scripts directory:
+Clone this repository as `.ScreepsBRAIN` inside your Screeps game scripts folder:
 
+```powershell
+cd "$env:LOCALAPPDATA\Screeps\scripts\screeps.com\default"
+git clone https://github.com/jacobmentalconstruct/_ScreepsBRAIN .ScreepsBRAIN
 ```
-deploy.bat
+
+Then copy the bot's `.js` files to the game folder (the parent):
+
+```powershell
+Copy-Item .ScreepsBRAIN\*.js .
 ```
 
-The script defaults to `%LOCALAPPDATA%\Screeps\scripts\screeps.com\default`. Pass a path as the first argument or set `SCREEPS_GAME_DIR` to override.
+The Screeps desktop client syncs that folder to the server automatically. After copying, open the client and push. Re-run the `Copy-Item` line after each `git pull` to update the live scripts.
 
-The Screeps desktop client syncs that directory to the server on save. After running `deploy.bat`, open the client and push.
+> A one-click Deploy button (via the Python GUI) is planned but not yet shipped. For now the copy step above is the deploy.
 
 ### 2. Set your home room (optional)
 
@@ -95,23 +102,23 @@ epochStatus()                 Current epoch + policy
 sfx()                         Toggle audio on/off
 vol(0.05)                     Set master volume (0–0.2)
 
-raid("W22S25")                Start raiding — auto-respawns raiders
-raid("W22S25", 3)             Custom quota
+raid("W11S22")                Start raiding — auto-respawns raiders
+raid("W11S22", 3)             Custom quota
 raid()                        Stop raiding
 
-claim("W22S25")               Start claiming
+claim("W11S22")               Start claiming
 claim()                       Stop claiming
 
-remote("W22S24")              Add remote room (1 miner, 2 haulers)
-remote("W22S24", 2, 4)        Custom counts
-remote("W22S24", 0)           Remove that remote room
+remote("W11S21")              Add remote room (1 miner, 2 haulers)
+remote("W11S21", 2, 4)        Custom counts
+remote("W11S21", 0)           Remove that remote room
 remote()                      Stop all remote mining
 
-maintain("W22S25")            Maintain a claimed room (prevent downgrade)
+maintain("W11S22")            Maintain a claimed room (prevent downgrade)
 maintain()                    Stop
 
-settle("W22S25")              Bootstrap a new colony
-settle("W22S25", 2)           Custom settler quota
+settle("W11S22")              Bootstrap a new colony
+settle("W11S22", 2)           Custom settler quota
 settle()                      Stop
 
 opsStatus()                   Show all active ops
@@ -143,21 +150,28 @@ python tools/player_gui.py          # Tkinter GUI
 
 ### Tool setup
 
+The player tools (`player_gui.py`, `player_cli.py`, `player_agent.py`) need one dependency (`httpx`). Create a venv in the sidecar root:
+
 ```powershell
+cd .ScreepsBRAIN
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r tools/requirements.txt
 ```
 
-Then copy and edit the credentials template:
+`player_gui.py` can also run with any Python that has `httpx` on the path — no activation required if it's already installed.
+
+The capture pipeline (`screeps_capture.py`) has heavier dependencies and uses a separate venv managed by `.mapper\setup_env.bat`. See `.mapper\` for setup instructions.
+
+Copy and edit the credentials template:
 
 ```
 copy tools\capture_config.bat.example tools\capture_config.bat
 ```
 
-Edit `capture_config.bat` and set `SCREEPS_TOKEN` to your API token (Account → API Access Tokens). This file is gitignored.
+Edit `capture_config.bat` and set `SCREEPS_TOKEN` to your API token (Account → API Access Tokens in the Screeps settings). This file is gitignored and never committed.
 
-Alternatively, set the environment variable:
+Alternatively, set the environment variable before running any tool:
 
 ```powershell
 $env:SCREEPS_TOKEN = 'your-token-here'
