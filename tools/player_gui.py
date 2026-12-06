@@ -10,6 +10,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import queue
 import sys
@@ -417,7 +418,12 @@ class PlayerGUI:
         # --- Colony Ops (Screeps game-level controls / view navigation) ---
         colony_ops = ttk.LabelFrame(main, text="Colony Ops")
         colony_ops.grid(row=2, column=1, sticky="ew", pady=2, padx=2)
-        ttk.Button(colony_ops, text="Dashboard", command=self._open_dashboard).pack(fill="x", pady=(4, 2), padx=4)
+        dash_row = ttk.Frame(colony_ops)
+        dash_row.pack(fill="x", padx=4, pady=(4, 2))
+        ttk.Button(dash_row, text="Dashboard",
+                   command=self._open_dashboard).pack(side="left", fill="x", expand=True, padx=(0, 2))
+        ttk.Button(dash_row, text="Colony Report",
+                   command=self._on_save_report).pack(side="left", fill="x", expand=True)
 
         # Quick Memory toggles — no console needed.
         toggle_row = ttk.Frame(colony_ops)
@@ -1442,6 +1448,269 @@ class PlayerGUI:
             self.root.clipboard_append(text.get("1.0", "end")),
             self._log("Telemetry copied to clipboard.")
         )).pack(side="left")
+        ttk.Button(btn_frame, text="Close", command=win.destroy).pack(side="right")
+
+    # --- Colony Report --------------------------------------------------------
+
+    def _on_save_report(self) -> None:
+        self._log("Collecting colony data (triggering telemetry, 4 s…)")
+
+        def fn():
+            self.client.post_user_memory("_telemetryRequest", True)
+            time.sleep(4)
+            # Remove trace from player/protege (can be large; not needed for report)
+            player_raw = self.client.get_user_memory("player") or {}
+            player_raw.pop("trace", None)
+            protege_raw = self.client.get_user_memory("protege") or {}
+            protege_raw.pop("trace", None)
+            return {
+                "telemetry":    self.client.get_user_memory("telemetry") or {},
+                "player":       player_raw,
+                "protege":      protege_raw,
+                "allies":       self.client.get_user_memory("allies") or [],
+                "allyRooms":    self.client.get_user_memory("allyRooms") or [],
+                "allyRoom":     self.client.get_user_memory("allyRoom"),
+                "remoteRooms":  self.client.get_user_memory("remoteRooms") or [],
+                "maintainRoom": self.client.get_user_memory("maintainRoom"),
+                "settlerRoom":  self.client.get_user_memory("settlerRoom"),
+                "respawnBoost": self.client.get_user_memory("respawnBoost"),
+                "helpAlly":     self.client.get_user_memory("helpAlly"),
+                "tn":           self.client.get_user_memory("tn") or {},
+                "roomAtlas":    self.client.get_user_memory("roomAtlas") or {},
+                "scoutLog":     self.client.get_user_memory("scoutLog") or {},
+            }
+
+        def done(result, error):
+            if error:
+                self._log(f"Report collection failed: {error}")
+                return
+            path = self._write_report(result)
+            self._log(f"Report saved → {path.name}")
+            self._show_report_popup(path)
+
+        self._run_async(fn, done)
+
+    def _write_report(self, data: dict) -> Path:
+        tel  = data.get("telemetry", {})
+        tn   = data.get("tn", {})
+        tick = tel.get("tick", "?")
+        now  = datetime.datetime.now()
+        stamp = now.strftime("%Y-%m-%d_%H%M%S")
+
+        L: list[str] = []
+        def h1(t: str) -> None: L.extend([f"# {t}", ""])
+        def h2(t: str) -> None: L.extend(["", f"## {t}", ""])
+        def h3(t: str) -> None: L.extend([f"### {t}", ""])
+        def li(t: str) -> None: L.append(f"- {t}")
+
+        h1("Colony Status Report")
+        L.append(f"**Generated:** {now.strftime('%Y-%m-%d %H:%M:%S')}  |  **Tick:** {tick}  |  **Code Rev:** {tel.get('codeRev', '?')}")
+
+        # --- Colony Overview
+        h2("Colony Overview")
+        home = tel.get("home", {})
+        if home:
+            pct = round(home.get("progress", 0) / max(1, home.get("progressTotal", 1)) * 100, 1)
+            li(f"**RCL {home.get('rcl', '?')}** — {home.get('progress', 0):,} / {home.get('progressTotal', 0):,} ({pct}%)")
+            li(f"Ticks to downgrade: {home.get('ticksToDowngrade', '?')}")
+        li(f"Epoch: **{tel.get('epoch', '?')}**  (base: {tel.get('epochBase', '?')})")
+        sp = tel.get("spawn", {})
+        if sp:
+            busy_note = f"  — SPAWNING: {sp['spawning']}" if sp.get("spawning") else ""
+            li(f"Spawn {sp.get('name', '?')}: {sp.get('busyPct', 0)}% busy{busy_note}")
+
+        # --- Economy
+        h2("Economy")
+        li(f"Room energy: {tel.get('energy', '?')} / {tel.get('energyCap', '?')}")
+        st = tel.get("storage", {})
+        if st.get("exists"):
+            li(f"Storage: **{st.get('energy', 0):,}** energy stored")
+        elif st.get("building"):
+            li("Storage: under construction")
+        else:
+            li("Storage: none yet")
+        li(f"Controller container: {tel.get('ctrlContainer', 'none')}")
+        tn_last = tn.get("last", {})
+        if tn_last:
+            span = tn_last.get("span", 1)
+            li(f"Income rate: **{tn_last.get('incomeTotal', 0)}** e/tick (avg over {span} ticks)")
+            for rm, rate in (tn_last.get("income") or {}).items():
+                L.append(f"  - {rm}: {rate} e/tick")
+            sp2 = tn_last.get("spend", {})
+            if sp2:
+                li(f"Spend — upgrade={sp2.get('upgrade',0)} | build={sp2.get('build',0)} | repair={sp2.get('repair',0)} | spawn={sp2.get('spawn',0)}")
+            su = tn_last.get("spawnUse", {})
+            if su:
+                li(f"Spawn use: {su.get('busy',0)}% busy | {su.get('waitEnergy',0)}% starved | {su.get('idle',0)}% idle")
+
+        # --- Defenses
+        h2("Defenses")
+        ramp = tel.get("ramparts", {})
+        li(f"Ramparts: {ramp.get('built', 0)} built, {ramp.get('sites', 0)} sites, lowest={ramp.get('lowestHits', '—')}")
+        towers = tel.get("towers", [])
+        if towers:
+            for t in towers:
+                li(f"Tower energy: {t.get('energy', '?')}")
+        else:
+            li("Towers: none")
+
+        # --- Creep Roster
+        h2("Creep Roster")
+        creeps = tel.get("creeps", {})
+        if creeps:
+            for role in sorted(creeps.keys()):
+                clist = creeps[role]
+                ttls = ", ".join(str(c.get("ttl", "?")) for c in clist)
+                li(f"**{role}** ({len(clist)}): [{ttls}]")
+        else:
+            li("No creep data — trigger telemetry first.")
+        deaths = tn.get("deaths", {})
+        killed = deaths.get("killed", 0)
+        other  = deaths.get("other", 0)
+        L.append(f"Natural deaths: {deaths.get('old', 0)}  |  Killed: {killed}  |  Unexplained: {other}")
+        for d in deaths.get("list", []):
+            L.append(f"  - t={d.get('t')}: [{d.get('r','?')}] in {d.get('rm','?')} — {d.get('why','?')}, TTL={d.get('ttl','?')}")
+
+        # --- Operations
+        h2("Operations")
+        remote_rooms = data.get("remoteRooms", [])
+        if remote_rooms:
+            for rr in remote_rooms:
+                li(f"Remote mine: **{rr.get('room','?')}** (miners={rr.get('miners',1)}, haulers={rr.get('haulers',2)})")
+        else:
+            li("Remote mine: OFF")
+        li(f"Maintain: {data.get('maintainRoom') or 'OFF'}")
+        li(f"Settler target: {data.get('settlerRoom') or 'OFF'}")
+        li(f"Respawn boost: {'ON' if data.get('respawnBoost') else 'OFF'}")
+        li(f"Help ally: {'OFF (disabled)' if data.get('helpAlly') is False else 'ON'}")
+        remote_srcs = tel.get("remoteSources", [])
+        if remote_srcs:
+            L.append("")
+            for src in remote_srcs:
+                ce = src.get("containerEnergy")
+                li(f"Remote source {src['id']}: container e={'none' if ce is None else ce}")
+            li(f"Cumulative energy delivered: {tel.get('remoteDelivered', 0):,}")
+
+        # --- Player Bodies
+        h2("Player Bodies")
+        for target in ("player", "protege"):
+            mem = data.get(target) or {}
+            h3(target.capitalize())
+            li(f"Creep: {mem.get('creep', '(none)')}")
+            pos = mem.get("lastObservedPos")
+            if pos and pos.get("x") is not None:
+                li(f"Last position: ({pos['x']},{pos['y']}) in {pos.get('room')} @ tick {pos.get('tick')}")
+            survey = mem.get("survey") or {}
+            ttl = (survey.get("self") or {}).get("ticksToLive")
+            if ttl is not None:
+                li(f"TTL: {ttl}")
+            task = mem.get("task")
+            if task:
+                li(f"Task: {task.get('type')} → ({task.get('x')},{task.get('y')}) state={task.get('state')}")
+            else:
+                li("Task: none active")
+            order = mem.get("order")
+            if order:
+                li(f"Pending order: {order.get('type')} (id={order.get('id','')})")
+
+        # --- Threat Intelligence
+        enemies = tn.get("enemies", {})
+        sight   = tn.get("sight", [])
+        if enemies or sight:
+            h2("Threat Intelligence")
+            if enemies:
+                for owner, e in sorted(enemies.items(), key=lambda x: -(x[1].get("last") or 0)):
+                    rooms_str = ", ".join(e.get("rooms", []))
+                    li(f"**{owner}** (RCL~{e.get('rcl','?')}): {e.get('n',0)} encounters, last t={e.get('last','?')}, rooms=[{rooms_str}]")
+            if sight:
+                L.append("")
+                h3("Recent Hostile Sightings")
+                for s in reversed(sight[-8:]):
+                    body_str = " ".join(f"{k}×{v}" for k, v in sorted((s.get("b") or {}).items()) if v)
+                    boost_note = "  **BOOSTED**" if s.get("boost") else ""
+                    li(f"t={s.get('t')}: **{s.get('o','?')}** @ ({s.get('x')},{s.get('y')}) in {s.get('rm','?')} [{body_str}]{boost_note}")
+
+        # --- Teamnet Room Intel
+        tn_intel = tn.get("intel", {})
+        if tn_intel:
+            h2("Teamnet Room Intel")
+            L.append("| Room | Owner/Rsv | RCL | Src | Min | Towers | Walls | Safe | Weak |")
+            L.append("|------|-----------|-----|-----|-----|--------|-------|------|------|")
+            for rm, ri in sorted(tn_intel.items(), key=lambda x: -(x[1].get("t") or 0))[:25]:
+                owner_cell = ri.get("owner") or (f"rsv:{ri['res']}" if ri.get("res") else "—")
+                L.append(f"| {rm} | {owner_cell} | {ri.get('rcl',0)} | {ri.get('src',0)} | {ri.get('min') or '—'} | {ri.get('towers',0)} | {ri.get('walls',0)} | {'✓' if ri.get('safe') else '—'} | {'⚠' if ri.get('weak') else '—'} |")
+
+        # --- Allies
+        h2("Allies")
+        allies = data.get("allies") or []
+        li(f"Ally players: {', '.join(allies) if allies else 'none'}")
+        ally_rooms = data.get("allyRooms") or []
+        if ally_rooms:
+            li(f"Ally rooms: {', '.join(ally_rooms)}")
+        if data.get("allyRoom"):
+            li(f"Manual ally target: {data['allyRoom']}")
+
+        # --- Room Atlas
+        atlas = data.get("roomAtlas") or {}
+        if atlas:
+            h2("Room Atlas (Visited Rooms)")
+            L.append("| Room | Owner | RCL | Src | Mineral | Hostiles | Last Seen |")
+            L.append("|------|-------|-----|-----|---------|----------|-----------|")
+            for rm, entry in sorted(atlas.items(), key=lambda x: -(x[1].get("lastSeen") or 0))[:30]:
+                ctrl = entry.get("controller") or {}
+                if ctrl.get("my"):        owner = "**OURS**"
+                elif ctrl.get("owner"):   owner = ctrl["owner"]
+                elif ctrl.get("reservedBy"): owner = f"rsv:{ctrl['reservedBy']}"
+                else:                     owner = "—"
+                mineral = (entry.get("mineral") or {}).get("mineralType", "—")
+                L.append(f"| {rm} | {owner} | {ctrl.get('level','—')} | {len(entry.get('sources',[]))} | {mineral} | {entry.get('hostileCreepCount',0)} | t={entry.get('lastSeen','?')} |")
+
+        # --- Scout Log
+        scout_log = data.get("scoutLog") or {}
+        if scout_log:
+            h2("Scout Log")
+            for rm, entry in sorted(scout_log.items(), key=lambda x: -(x[1].get("tick") or 0))[:20]:
+                li(f"**{rm}** @ tick {entry.get('tick','?')}")
+
+        # --- Teamnet errors
+        tn_err = tn.get("err") or {}
+        if tn_err.get("n", 0):
+            h2("Teamnet Errors")
+            li(f"Total: {tn_err['n']}")
+            for e in tn_err.get("list", []):
+                L.append(f"  - t={e.get('t')}: [{e.get('w','?')}] {e.get('m','?')}")
+
+        # Save
+        reports_dir = _DATA_DIR / "reports"
+        reports_dir.mkdir(exist_ok=True)
+        path = reports_dir / f"{stamp}.md"
+        path.write_text("\n".join(L), encoding="utf-8")
+        return path
+
+    def _show_report_popup(self, path: Path) -> None:
+        win = tk.Toplevel(self.root)
+        win.title(f"Colony Report — {path.stem}")
+        win.configure(bg=UI_BG)
+        win.geometry("700x700")
+
+        text = tk.Text(win, wrap="word", background=UI_PANEL_BG, foreground=UI_TEXT,
+                       insertbackground=UI_TEXT, relief="flat", highlightthickness=1,
+                       highlightbackground=UI_BORDER, font=("Consolas", 9))
+        scroll = ttk.Scrollbar(win, orient="vertical", command=text.yview)
+        text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        text.pack(fill="both", expand=True, padx=4, pady=(4, 0))
+        text.insert("1.0", path.read_text(encoding="utf-8"))
+        text.configure(state="disabled")
+
+        btn_frame = ttk.Frame(win)
+        btn_frame.pack(fill="x", pady=4, padx=4)
+        ttk.Button(btn_frame, text="Copy to clipboard", command=lambda: (
+            self.root.clipboard_clear(),
+            self.root.clipboard_append(text.get("1.0", "end")),
+            self._log("Report copied to clipboard."),
+        )).pack(side="left")
+        ttk.Label(btn_frame, text=str(path), foreground=UI_ACCENT).pack(side="left", padx=8)
         ttk.Button(btn_frame, text="Close", command=win.destroy).pack(side="right")
 
     def _on_room_scan(self) -> None:
