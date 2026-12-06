@@ -1,0 +1,26 @@
+# Runtime artifacts
+__pycache__/
+*.pyc
+*.pyo
+
+# Python virtualenv
+.venv/
+
+# Personal token and configuration
+tools/capture_config.bat
+
+# Personal session / cache data
+tools/protege_log.jsonl
+tools/protege_session_stdout.log
+tools/protege_knowledge*.json
+tools/protege_knowledge_test_stdout.log
+tools/room_atlas_seen.json
+tools/player_gui_window_state.json
+tools/player_gui_settings.json
+tools/player_gui_data_cache.json
+
+# Screeps mapper tool (local venv + source, not part of this project)
+.mapper/
+
+# Filedump output
+*_project_filedump.md

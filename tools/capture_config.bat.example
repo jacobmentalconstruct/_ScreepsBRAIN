@@ -1,0 +1,16 @@
+@echo off
+rem ── capture_config.bat — user credentials and capture defaults ─────────────
+rem
+rem Copy this file to tools\capture_config.bat and fill in your values.
+rem capture_config.bat is gitignored and must never be committed.
+rem
+rem Your Screeps API token: Account -> Account Management -> API Access Tokens
+set "SCREEPS_TOKEN=PASTE_YOUR_TOKEN_HERE"
+
+rem Default capture parameters (overridable on the command line)
+set "CAPTURE_SHARD=shard1"
+set "CAPTURE_ROOM=W23S24"
+set "CAPTURE_OUTPUT=.mapper\captures"
+
+rem Optional: space-separated ally usernames to pass to screeps_capture.py
+set "CAPTURE_ALLIES="
