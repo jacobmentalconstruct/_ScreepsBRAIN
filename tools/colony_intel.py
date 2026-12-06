@@ -96,28 +96,17 @@ def make_authed_client(shard: str = "shard1") -> ScreepsClient | None:
     return ScreepsClient(token, shard=shard)
 
 
-def get_rcl_via_map_stats(client: ScreepsClient, shard_rooms: dict[str, list[str]]) -> dict:
-    """Returns {shard/room -> {owner, level}} for every room across all shards.
-
-    ``shard_rooms`` maps shard name to a list of room names on that shard.
-    Each shard is queried with its own client so the API returns the correct
-    owner/level (map-stats results are shard-scoped; mixing shards in one call
-    silently returns stale or unrelated data for rooms on the wrong shard).
-    """
-    out: dict[str, dict] = {}
-    token = client._token  # reuse the same credential, different shard per call
-    for shard, rooms in shard_rooms.items():
-        if not rooms:
-            continue
-        try:
-            shard_client = ScreepsClient(token, shard=shard)
-            resp = shard_client.get_map_stats(rooms)
-        except (ScreepsAuthError, Exception):
-            continue
-        for room, info in resp.get("stats", {}).items():
-            own = info.get("own")
-            if own:
-                out[f"{shard}/{room}"] = {"owner": own.get("user"), "rcl": own.get("level")}
+def get_rcl_via_map_stats(client: ScreepsClient, rooms: list[str]) -> dict:
+    """room -> {owner, level} for any room, ally or not."""
+    try:
+        resp = client.get_map_stats(rooms)
+    except (ScreepsAuthError, Exception):
+        return {}
+    out = {}
+    for room, info in resp.get("stats", {}).items():
+        own = info.get("own")
+        if own:
+            out[room] = {"owner": own.get("user"), "rcl": own.get("level")}
     return out
 
 
@@ -164,22 +153,20 @@ def collect(season: str | None = None) -> dict:
     # own Memory — which, thanks to sys.teamnet.js, also carries rich ally data).
     client = make_authed_client()
     if client:
-        # Collect rooms per shard so each shard is queried with its own client.
-        all_shard_rooms: dict[str, list[str]] = {}
+        all_rooms = []
         for p in result["players"].values():
-            for shard, rooms in p.get("rooms", {}).items():
-                all_shard_rooms.setdefault(shard, []).extend(rooms)
-        rcl_map = get_rcl_via_map_stats(client, all_shard_rooms) if all_shard_rooms else {}
+            for shard_rooms in p.get("rooms", {}).values():
+                all_rooms.extend(shard_rooms)
+        rcl_map = get_rcl_via_map_stats(client, all_rooms) if all_rooms else {}
 
         for name, p in result["players"].items():
             if "rooms" not in p:
                 continue
-            # rcl_map is keyed as "shard/room".
             p["room_rcl"] = {
-                room: rcl_map[f"{shard}/{room}"]["rcl"]
-                for shard, shard_rooms in p["rooms"].items()
+                room: rcl_map[room]["rcl"]
+                for shard_rooms in p["rooms"].values()
                 for room in shard_rooms
-                if f"{shard}/{room}" in rcl_map
+                if room in rcl_map
             }
 
         our_mem = get_our_memory(client)
