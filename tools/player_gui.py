@@ -390,6 +390,8 @@ class PlayerGUI:
         self.room_var = tk.StringVar(value=room)
         ttk.Entry(top, textvariable=self.room_var, width=10).pack(side="left", padx=4)
         ttk.Button(top, text="Load room", command=self._load_room).pack(side="left")
+        ttk.Button(top, text="+ Watch", command=self._on_add_watch).pack(side="left", padx=(4, 0))
+        ttk.Button(top, text="↗ Screeps", command=self._on_open_in_screeps).pack(side="left", padx=(4, 0))
         ttk.Button(top, text="⚙", width=3, command=self._open_settings).pack(side="right")
 
         # --- Room Operations (act on the selected / current room) ----------
@@ -416,6 +418,18 @@ class PlayerGUI:
         colony_ops = ttk.LabelFrame(main, text="Colony Ops")
         colony_ops.grid(row=2, column=1, sticky="ew", pady=2, padx=2)
         ttk.Button(colony_ops, text="Dashboard", command=self._open_dashboard).pack(fill="x", pady=(4, 2), padx=4)
+
+        # Quick Memory toggles — no console needed.
+        toggle_row = ttk.Frame(colony_ops)
+        toggle_row.pack(fill="x", padx=4, pady=(0, 2))
+        self.respawn_boost_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(toggle_row, text="Respawn Boost",
+                        variable=self.respawn_boost_var,
+                        command=self._on_respawn_boost_toggle).pack(side="left")
+        self.help_ally_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(toggle_row, text="Help Ally",
+                        variable=self.help_ally_var,
+                        command=self._on_help_ally_toggle).pack(side="left", padx=(12, 0))
         # Jump-to: loads the room view without issuing a movement order.
         # Row 1 (self.jump_frame) = Home / Player / Protégé (always present).
         # Row 2 (self.watch_btn_frame) = user-labelled watch targets from settings.
@@ -452,15 +466,41 @@ class PlayerGUI:
                          variable=self.ignore_creeps_var).pack(fill="x", padx=4)
         self.trace_btn = ttk.Button(player_ctrl, text="Start trace", command=self._on_trace_toggle)
         self.trace_btn.pack(fill="x", pady=1, padx=4)
-        # Spawn: only meaningful when the body is gone — Screeps bodies are
-        # fixed for their lifetime; the engine rejects a redundant spawn.
-        spawn_frame = ttk.Frame(player_ctrl)
-        spawn_frame.pack(fill="x", pady=(1, 4), padx=4)
-        ttk.Label(spawn_frame, text="Spawn:").pack(side="left")
-        ttk.Button(spawn_frame, text="Player",  command=lambda: self._on_spawn("player")).pack(
-            side="left", fill="x", expand=True, padx=(4, 0))
-        ttk.Button(spawn_frame, text="Protégé", command=lambda: self._on_spawn("protege")).pack(
-            side="left", fill="x", expand=True, padx=(4, 0))
+
+        # --- Spawn Control --------------------------------------------------
+        # Type selector: bodies are fixed for their lifetime, so choosing type
+        # before spawning is the only opportunity to pick the right one.
+        spawn_type_row = ttk.Frame(player_ctrl)
+        spawn_type_row.pack(fill="x", padx=4, pady=(4, 2))
+        ttk.Label(spawn_type_row, text="Body:").pack(side="left")
+        self.spawn_type_var = tk.StringVar(value="worker")
+        spawn_type_cb = ttk.Combobox(
+            spawn_type_row, textvariable=self.spawn_type_var,
+            values=["scout", "worker", "hauler", "guard", "medic"],
+            state="readonly", width=10,
+        )
+        spawn_type_cb.pack(side="left", padx=(4, 0))
+
+        spawn_btn_row = ttk.Frame(player_ctrl)
+        spawn_btn_row.pack(fill="x", padx=4, pady=(0, 2))
+        ttk.Button(spawn_btn_row, text="Spawn Player",
+                   command=lambda: self._on_spawn("player")).pack(
+            side="left", fill="x", expand=True, padx=(0, 2))
+        ttk.Button(spawn_btn_row, text="Spawn Protégé",
+                   command=lambda: self._on_spawn("protege")).pack(
+            side="left", fill="x", expand=True)
+
+        retire_row = ttk.Frame(player_ctrl)
+        retire_row.pack(fill="x", padx=4, pady=(0, 2))
+        ttk.Button(retire_row, text="Retire Player",
+                   command=lambda: self._on_retire("player")).pack(
+            side="left", fill="x", expand=True, padx=(0, 2))
+        ttk.Button(retire_row, text="Retire Protégé",
+                   command=lambda: self._on_retire("protege")).pack(
+            side="left", fill="x", expand=True)
+
+        ttk.Button(player_ctrl, text="Protégé: Follow player",
+                   command=self._on_follow).pack(fill="x", padx=4, pady=(0, 4))
 
         # --- Status panel ---------------------------------------------
         status_frame = ttk.LabelFrame(main, text="Status")
@@ -952,14 +992,87 @@ class PlayerGUI:
         self._run_async(fn, done)
 
     def _on_spawn(self, target: str) -> None:
+        player_type = self.spawn_type_var.get()
+
         def fn():
-            return player_cli.spawn("worker", client=self.client, issued_by="gui", target=target)
+            return player_cli.spawn(player_type, client=self.client, issued_by="gui", target=target)
 
         def done(result, error):
             if error:
                 self._log(f"spawn {target} refused: {error}")
                 return
-            self._log(f"Order sent: {result['order']['id']} spawn worker for {target}")
+            self._log(f"Order sent: {result['order']['id']} spawn {player_type} for {target}")
+
+        self._run_async(fn, done)
+
+    def _on_retire(self, target: str) -> None:
+        def fn():
+            return player_cli.suicide(client=self.client, issued_by="gui", target=target)
+
+        def done(result, error):
+            if error:
+                self._log(f"retire {target} refused: {error}")
+                return
+            self._log(f"Order sent: {result['order']['id']} suicide for {target}")
+
+        self._run_async(fn, done)
+
+    def _on_follow(self) -> None:
+        def fn():
+            return player_cli.follow(client=self.client, issued_by="gui", target="protege")
+
+        def done(result, error):
+            if error:
+                self._log(f"follow refused: {error}")
+                return
+            self._log(f"Order sent: {result['order']['id']} protege follow")
+
+        self._run_async(fn, done)
+
+    def _on_open_in_screeps(self) -> None:
+        room = self.room_var.get().strip() or self.room
+        url = f"https://screeps.com/a/#!/room/{self.shard}/{room}"
+        webbrowser.open(url)
+        self._log(f"Opened {room} in browser.")
+
+    def _on_add_watch(self) -> None:
+        room = self.room_var.get().strip().upper()
+        if not room:
+            self._log("Add watch: no room entered.")
+            return
+        if any(w.get("room") == room for w in self.watch_rooms):
+            self._log(f"Watch: {room} already in list.")
+            return
+        self.watch_rooms.append({"room": room, "label": room})
+        _save_gui_settings({"homeRoom": self.home_room, "watchRooms": self.watch_rooms})
+        self._rebuild_jump_buttons()
+        self._log(f"Watch: added {room}.")
+
+    def _on_respawn_boost_toggle(self) -> None:
+        enabled = self.respawn_boost_var.get()
+
+        def fn():
+            return self.client.post_user_memory("respawnBoost", True if enabled else None)
+
+        def done(result, error):
+            if error:
+                self._log(f"respawnBoost toggle failed: {error}")
+            else:
+                self._log(f"respawnBoost {'enabled' if enabled else 'disabled'}.")
+
+        self._run_async(fn, done)
+
+    def _on_help_ally_toggle(self) -> None:
+        enabled = self.help_ally_var.get()
+
+        def fn():
+            return self.client.post_user_memory("helpAlly", None if enabled else False)
+
+        def done(result, error):
+            if error:
+                self._log(f"helpAlly toggle failed: {error}")
+            else:
+                self._log(f"Helpers {'enabled' if enabled else 'disabled'}.")
 
         self._run_async(fn, done)
 
