@@ -1,5 +1,4 @@
-"""tools/player_gui.py — standalone Tkinter surface for the player
-operational primitive (tools/PLAYER_SURFACE_PROPOSAL.md).
+"""tools/player_gui.py — standalone Tkinter control surface for the player body.
 
 Plain script, stdlib only (tkinter). Calls the exact same functions as
 tools/player_cli.py — one implementation, two front ends. Not a service or
@@ -27,13 +26,14 @@ import player_cli
 import screeps_entities
 from screeps_api import ScreepsAuthError, ScreepsRateLimitError
 
-# Local-only window state (size/position), never committed -- same pattern
-# as tools/room_discovery.py's seen-rooms file: best-effort, never raises.
-WINDOW_STATE_PATH = Path(__file__).parent / "player_gui_window_state.json"
-# Local-only persistent settings (home room, watch rooms) -- never committed.
-SETTINGS_PATH = Path(__file__).parent / "player_gui_settings.json"
-# Local-only data cache (last survey, etc.) so data survives a GUI restart.
-DATA_CACHE_PATH = Path(__file__).parent / "player_gui_data_cache.json"
+# All app state lives in data/ at the sidecar root (gitignored).
+# tools/ is two levels below the sidecar root (sidecar_root/tools/player_gui.py).
+_DATA_DIR = Path(__file__).parent.parent / "data"
+_DATA_DIR.mkdir(exist_ok=True)
+
+WINDOW_STATE_PATH = _DATA_DIR / "window.json"
+SETTINGS_PATH     = _DATA_DIR / "settings.json"
+DATA_CACHE_PATH   = _DATA_DIR / "cache.json"
 
 
 def _load_window_geometry() -> str | None:
@@ -83,10 +83,9 @@ TILE_PX = 10
 GRID = 50
 CANVAS_PX = TILE_PX * GRID
 
-# Fixed reference room for the "Home" jump button -- matches the default
-# room this GUI already opens with (main()'s argparse default) and the
-# room dashboard.html's own static Status section named.
-HOME_ROOM = "W23S24"
+# Default startup room — overridden by settings.json on first load.
+# Set your home room once in Settings > General.
+HOME_ROOM = ""
 
 # Mini-map thumbnails: it's the *whole 3x3 grid*, not each individual
 # thumbnail, that should read at roughly the same overall size as the
@@ -128,23 +127,19 @@ UI_BORDER = "#3a3f46"    # borders, button face, entry field
 UI_TEXT = "#c8ccd1"
 UI_ACCENT = "#f0ad4e"    # Screeps' own amber, used sparingly (titles, hover)
 
-# --- P4: dashboard.html content, ported to native Tkinter -------------------
-# Static operator-reference content (tools/CONTROL_SURFACE_PLAN.md, Tranche
-# P4) -- matches dashboard.html verbatim, not live data. dashboard.html is
-# retired once this ships; this is the only copy of this reference text from
-# here on. Audio Bank config lives in a separate settings popup instead (see
-# below), since it's an app preference, not colony data -- that was P4's
-# open question 2.
+# --- Dashboard reference panel -----------------------------------------------
+# Static quick-reference content shown in the Dashboard popup. Not live data.
+# Audio Bank config lives in the Settings popup (app preference, not colony data).
 
 STATUS_STATS = [
-    ("Room", "W23S24"), ("Status", "Respawn Area (37d)"),
-    ("Target", "RCL 3 + Tower"), ("Threat", "Jumpp (nearby)"),
-    ("Allies", "via Memory.allies"), ("Epoch", "E1_BOOTSTRAP"),
+    ("Room", "see Memory.intel"), ("Status", "—"),
+    ("Target", "RCL 3 + Tower"), ("Threat", "see Memory.intel"),
+    ("Allies", "via Memory.allies"), ("Epoch", "see epochStatus()"),
 ]
 
 RESPAWN_BOOST_TEXT = (
-    "Respawn Boost Mode -- 37-day respawn protection (W23S24). Suppresses "
-    "helpers & repairers, adds +2 upgraders to turbocharge RCL progression.\n"
+    "Respawn Boost Mode — suppresses helpers & repairers, adds +2 upgraders "
+    "to turbocharge RCL progression during the respawn protection window.\n"
     "Memory.respawnBoost = true   to enable\n"
     "delete Memory.respawnBoost   to disable\n"
     "Auto-planner places extensions, source containers, controller "
@@ -152,9 +147,9 @@ RESPAWN_BOOST_TEXT = (
 )
 
 THREAT_TEXT = (
-    "Nearby threat: Jumpp -- T3-boosted wreckers, tower-drain, CLAIM creeps. "
-    "Protected during respawn period. Safe Mode triggers on CLAIM detection "
-    "or critical structure damage. Never overwrite room signs."
+    "Safe Mode triggers on CLAIM creep detection or critical structure damage "
+    "(spawn/tower/extension). Tower priority: CLAIM parts > HEAL parts > "
+    "closest by range. Never overwrite room signs."
 )
 
 EPOCH_ROWS = [
@@ -184,12 +179,11 @@ SPAWN_PRIORITY_NOTE = (
 )
 
 ALLIES_TEXT = (
-    "Ally 1 -- W23S22 (2 rooms north) -- Dedicated helper, auto-targeted by need.\n"
-    "Ally 2 -- W21S23 (2 west, 1 north) -- Dedicated helper, auto-targeted by need.\n\n"
+    "Allies are stored in Memory.allies (not in code, so names never reach GitHub).\n\n"
     "Setup:\n"
     "  Memory.allies = ['name1', 'name2']   -- whitelist (names kept off GitHub)\n"
-    "  Memory.allyRooms = ['W23S22', 'W21S23']   -- helper auto-targets neediest room\n"
-    "  Memory.allyRoom = 'W23S22'   -- manual override (delete to return to auto)\n\n"
+    "  Memory.allyRooms = ['W11S11', 'W12S12']   -- helper auto-targets neediest room\n"
+    "  Memory.allyRoom = 'W11S11'   -- manual override (delete to return to auto)\n\n"
     "Auto-targeting: Helpers score each ally room by threats, CLAIM parts, "
     "spawn damage, and low energy. One helper spawns per ally room. Intel "
     "recorded to Memory.allyIntel on each visit.\n\n"
@@ -209,13 +203,12 @@ CONSOLE_COMMANDS = [
     ("Disable Helpers", "Memory.helpAlly = false"),
     ("Enable Helpers", "delete Memory.helpAlly"),
     ("Set Allies", "Memory.allies = ['ally1', 'ally2']"),
-    ("Set Ally Rooms", "Memory.allyRooms = ['W23S22', 'W21S23']"),
+    ("Set Ally Rooms", "Memory.allyRooms = ['W11S11', 'W12S12']"),
 ]
 
-# --- P4: Audio Bank settings data ------------------------------------------
-# Same values dashboard.html's own DEFAULT_SOUNDS/NOTES/MAX_VOICES/DETUNE
-# held -- this GUI has no Web Audio engine, so the settings popup only
-# edits/exports the same audio.bank.js config shape, never plays sound.
+# --- Audio Bank settings data ------------------------------------------------
+# This GUI has no Web Audio engine; the settings popup only edits/exports
+# the same audio.bank.js config shape, never plays sound.
 DEFAULT_SOUNDS = {
     "harvest": {"gain": 0.30, "pitchJitter": 0.06, "wave": "sine"},
     "build":   {"gain": 0.32, "pitchJitter": 0.04, "wave": "sine"},
@@ -236,10 +229,9 @@ AUDIO_DETUNE = {"harvest": 0.20, "build": 0.18, "upgrade": 0.00, "spawn": 0.00, 
 
 
 def build_audio_bank_export(master_vol: float, filter_cutoff: int, sounds: dict) -> str:
-    """The same audio.bank.js module text dashboard.html's own
-    exportAudioBank() produced. Pure string formatting -- no Tk, so it's
-    testable directly (tools/test_player_gui_audio.py).
+    """Build audio.bank.js module text from the given settings.
 
+    Pure string formatting — no Tk dependency, so testable directly.
     sounds: {key: {"gain": float, "pitchJitter": float, "wave": str}, ...}
     """
     lines = [
@@ -330,9 +322,7 @@ class PlayerGUI:
         # .neighbor_room_name) -- no API call spent just to decide what's
         # next door. There is no pre-emptive "does that room exist" check;
         # a bad target fails the same way a mistyped room name already
-        # does, via _load_room's existing error log (see
-        # tools/CONTROL_SURFACE_PLAN.md, Tranche P2's recorded deviation
-        # from its own G4 as originally written).
+        # does, via _load_room's existing error log.
         canvas_frame = ttk.Frame(main)
         canvas_frame.grid(row=0, column=0, rowspan=6, padx=(0, 8), sticky="n")
         canvas_frame.columnconfigure(1, weight=0)
@@ -347,8 +337,7 @@ class PlayerGUI:
         # by whatever Memory.roomAtlas already knows about a room -- a room
         # nobody has physically visited just shows plain terrain, no
         # guessing. Entirely GET-backed (room-terrain + a memory read), same
-        # budget category as everything else on this surface; see
-        # tools/CONTROL_SURFACE_PLAN.md Tranche P3.
+        # budget category as everything else on this surface.
         mini_frame = ttk.LabelFrame(canvas_frame, text="Nearby rooms")
         mini_frame.grid(row=0, column=0, columnspan=3, pady=(0, 8))
         for i, label in enumerate(MINI_LABELS):
@@ -502,7 +491,7 @@ class PlayerGUI:
         _save_window_geometry(self.root.geometry())
         self.root.destroy()
 
-    # --- P4: Dashboard popup (dashboard.html's content, ported) --------------
+    # --- Dashboard popup ------------------------------------------------------
 
     def _open_dashboard(self) -> None:
         win = tk.Toplevel(self.root)
@@ -577,14 +566,11 @@ class PlayerGUI:
         self.root.clipboard_append(text)
         self._log(f"Copied to clipboard: {text}")
 
-    # --- P4: Settings popup (gear icon) ---------------------------------------
-    # First settings popup -- Audio Bank's config lives here as a display/app
-    # preference, not colony data (CONTROL_SURFACE_PLAN.md, Tranche P4's
-    # open-question-2 resolution). This GUI has no Web Audio engine; the
-    # popup only edits/exports the same config shape audio.bank.js already
-    # holds, exactly like dashboard.html's own export did -- it never plays
-    # sound. Any future app-level preference gets a new section in this same
-    # popup rather than a new window.
+    # --- Settings popup (gear icon) -------------------------------------------
+    # Audio Bank config lives here as an app preference, not colony data.
+    # This GUI has no Web Audio engine; the popup only edits/exports the
+    # config shape audio.bank.js holds — it never plays sound.
+    # Any future app-level preference gets a new section in this popup.
 
     def _open_settings(self) -> None:
         win = tk.Toplevel(self.root)
@@ -1261,23 +1247,21 @@ class PlayerGUI:
 
         h = data.get("home")
         if h:
-            lines.append(f"\n--- W22S24 Controller ---")
+            lines.append(f"\n--- Home Controller ---")
             pct = h['progress'] / h['progressTotal'] * 100 if h.get('progressTotal') else 0
             lines.append(f"RCL: {h['rcl']}  progress: {h['progress']}/{h['progressTotal']} ({pct:.1f}%)")
             lines.append(f"ticksToDowngrade: {h.get('ticksToDowngrade', '?')}")
-
-        r25 = data.get("w22s25")
-        lines.append(f"\n--- W22S25 Controller ---")
-        if r25:
-            lines.append(f"owner: {r25.get('owner', 'none')}  RCL: {r25.get('rcl')}  ticksToDowngrade: {r25.get('ticksToDowngrade')}")
-        else:
-            lines.append("(no visibility)")
 
         lines.append(f"\n--- Epoch & Ops ---")
         lines.append(f"epoch: {data.get('epoch')} (base: {data.get('epochBase')})")
         ops = data.get("ops", {})
         lines.append(f"maintainRoom: {ops.get('maintainRoom', 'OFF')}")
-        lines.append(f"remoteRoom: {ops.get('remoteRoom', 'OFF')}  miners: {ops.get('remoteMiners', '-')}  haulers: {ops.get('remoteHaulers', '-')}")
+        remote_rooms = ops.get('remoteRooms', [])
+        if remote_rooms:
+            for rr in remote_rooms:
+                lines.append(f"remoteRoom: {rr.get('room', '?')}  miners: {rr.get('miners', '-')}  haulers: {rr.get('haulers', '-')}")
+        else:
+            lines.append("remoteRoom: OFF")
         lines.append(f"raidTarget: {ops.get('raidTarget', 'OFF')}  claimerTarget: {ops.get('claimerTarget', 'OFF')}")
 
         lines.append(f"\n--- Creeps by role ---")

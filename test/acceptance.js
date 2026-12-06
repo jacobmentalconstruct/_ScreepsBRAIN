@@ -1,15 +1,14 @@
 /**
  * Module: test/acceptance
- * Responsibility: Deterministic acceptance suite for Tranche A (tools/TRANCHE_A.md).
+ * Responsibility: Deterministic acceptance suite for the player/protege role system.
  * Exercises production decision paths — not reimplementations of them —
  * against controlled inputs, outside the live game.
  *
  * This establishes only what can be established without observing the live
  * engine. It does NOT establish that creep.moveTo() produces real
  * displacement, that pathfinding behaves correctly, or that a live
- * obstruction stays put. Those remain live-acceptance conditions — see
- * tools/TRANCHE_A.md "Verification status" and the live observer
- * (pTraceStart/pTrace/pTraceStop in role.player.js).
+ * obstruction stays put. Those remain live-acceptance conditions; see
+ * the trace system (pTraceStart/pTrace/pTraceStop in role.player.js).
  *
  * Invocation (from the repository root):
  *   PowerShell : $env:NODE_PATH = "."; node test/acceptance.js
@@ -2260,7 +2259,7 @@ section('C: Claimer pressure scaling');
 }
 
 // ===========================================================================
-section('D: Closure tranche A+C — SHA, storage, hauler priority');
+section('D: SHA, storage, hauler priority');
 // ===========================================================================
 
 // D1: CODE_REV appears in telemetry output

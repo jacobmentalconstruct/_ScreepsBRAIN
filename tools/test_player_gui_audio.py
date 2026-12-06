@@ -36,7 +36,7 @@ out = pg.build_audio_bank_export(0.05, 1100, default_sounds)
 check("export: starts with module.exports", out.startswith("module.exports = {"))
 check("export: carries the given master volume", "masterVolume: 0.05," in out)
 check("export: carries the given filter cutoff", "filterCutoff: 1100," in out)
-check("export: fixed staggerMs, same as dashboard.html's own export",
+check("export: fixed staggerMs matches audio.bank.js default",
       "staggerMs: 80," in out)
 check("export: every default sound key appears",
       all(f"{key}: {{" in out for key in pg.DEFAULT_SOUNDS),

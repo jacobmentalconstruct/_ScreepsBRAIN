@@ -99,7 +99,7 @@ global.help = function () {
         'Memory.allyRoom    Manual helper override (or "auto")',
         'Memory.respawnBoost  true/false for boost mode',
         'Memory.helpAlly    false to disable helpers',
-        '--- player (tranche A) ---',
+        '--- player ---',
         'pGoto(x,y)         Move player body to a position',
         'pGoto(x,y,true)    Same, ignoring creeps when pathing',
         'pStop()            Cancel the active player task',

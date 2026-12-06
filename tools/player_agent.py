@@ -9,9 +9,8 @@ goto order, once issued, keeps resolving every tick in the engine with no
 further REST calls -- the agent only needs to act again once something
 changes (arrived, blocked, or it's time to look around again).
 
-Hard constraint, measured empirically against the live account (see
-tools/PLAYER_SURFACE_PROPOSAL.md): POST /api/user/memory is capped at
-240/day. Every order this script issues -- survey or action -- is one POST.
+Hard constraint: POST /api/user/memory is capped at 240/day. Every order
+this script issues -- survey or action -- is one POST.
 --interval and --survey-every together determine the sustained POST rate;
 main() refuses to start if that rate would exceed the budget, rather than
 silently hammering the account into a rate-limit wall.

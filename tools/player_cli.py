@@ -1,5 +1,5 @@
 """tools/player_cli.py — CLI and shared functions for the player operational
-surface (tools/PLAYER_SURFACE_PROPOSAL.md).
+surface.
 
 Drives role.player's existing pGoto/pStop/pSurvey/pTraceStart/pTraceStop
 primitive over Memory, from outside the Screeps console. No new game
@@ -207,7 +207,7 @@ def survey(force: bool = False, shard: str = "shard1", client: ScreepsClient | N
     """Issues a survey order — a write, same unresolved-order guard as any
     other order. The resulting snapshot is read back with survey_data(),
     not returned here, since the write only lands on the account's next
-    tick (§3 of tools/PLAYER_SURFACE_PROPOSAL.md).
+    tick (write lands on the account's next tick).
     """
     client = client or make_client(shard)
     order = {

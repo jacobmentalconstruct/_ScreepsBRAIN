@@ -9,7 +9,10 @@ __pycache__/
 # Personal token and configuration
 tools/capture_config.bat
 
-# Personal session / cache data
+# Sidecar app state (settings, cache, window position)
+data/
+
+# Personal session / cache data (old paths, pre-sidecar)
 tools/protege_log.jsonl
 tools/protege_session_stdout.log
 tools/protege_knowledge*.json

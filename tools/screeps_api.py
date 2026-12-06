@@ -79,7 +79,7 @@ class ScreepsClient:
         Returns the decoded value at path (or the whole Memory tree if path
         is empty), or None if the path is unset. The raw response's "data"
         field is "gz:<base64 of gzip of JSON.stringify(value)>" — confirmed
-        empirically (see tools/PLAYER_SURFACE_PROPOSAL.md §3), not a plain
+        empirically — not a plain
         JSON value, so every caller needs this decode; it is not optional.
         """
         params: dict[str, Any] = {"shard": self.shard}

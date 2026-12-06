@@ -140,7 +140,6 @@ python tools/player_gui.py          # Tkinter GUI
 | `room_discovery.py` | Room visibility scanner |
 | `token_source.py` | API token loader (env var or capture_config.bat) |
 | `capture.bat` | Windows launcher for screeps_capture.py |
-| `remote-control.bat` | Launches player_gui.py |
 
 ### Tool setup
 
