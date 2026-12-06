@@ -400,6 +400,18 @@ class PlayerGUI:
         ttk.Button(room_ops, text="Telemetry snapshot", command=self._on_telemetry).pack(fill="x", pady=1, padx=4)
         ttk.Button(room_ops, text="Refresh",            command=self._on_refresh).pack(fill="x", pady=(1, 4), padx=4)
 
+        ttk.Separator(room_ops, orient="horizontal").pack(fill="x", padx=4, pady=(0, 4))
+
+        remote_row = ttk.Frame(room_ops)
+        remote_row.pack(fill="x", padx=4, pady=(0, 2))
+        ttk.Button(remote_row, text="Remote mine",  command=self._on_remote_set).pack(side="left", fill="x", expand=True, padx=(0, 2))
+        ttk.Button(remote_row, text="Stop remote",  command=self._on_remote_stop).pack(side="left", fill="x", expand=True)
+
+        maintain_row = ttk.Frame(room_ops)
+        maintain_row.pack(fill="x", padx=4, pady=(0, 4))
+        ttk.Button(maintain_row, text="Maintain",      command=self._on_maintain_set).pack(side="left", fill="x", expand=True, padx=(0, 2))
+        ttk.Button(maintain_row, text="Stop maintain", command=self._on_maintain_stop).pack(side="left", fill="x", expand=True)
+
         # --- Colony Ops (Screeps game-level controls / view navigation) ---
         colony_ops = ttk.LabelFrame(main, text="Colony Ops")
         colony_ops.grid(row=2, column=1, sticky="ew", pady=2, padx=2)
@@ -1330,6 +1342,84 @@ class PlayerGUI:
             scan_text = result.get("text", "(no text)")
             self._show_scan_popup(scan_text, result.get("room", "?"), result.get("tick", "?"))
             self._log(f"Room scan captured: {result.get('room', '?')} @ tick {result.get('tick', '?')}")
+
+        self._run_async(fn, done)
+
+    def _on_remote_set(self) -> None:
+        room = self.room_var.get().strip().upper()
+        if not room:
+            self._log("Remote mine: no room selected.")
+            return
+        self._log(f"Remote mine: adding {room}...")
+
+        def fn():
+            current = self.client.get_user_memory("remoteRooms") or []
+            if not isinstance(current, list):
+                current = []
+            if not any(r.get("room") == room for r in current):
+                current.append({"room": room, "miners": 1, "haulers": 2})
+                return self.client.post_user_memory("remoteRooms", current)
+            return {"ok": 1, "already": True}
+
+        def done(result, error):
+            if error:
+                self._log(f"Remote mine failed: {error}")
+            elif result and result.get("already"):
+                self._log(f"Remote mine: {room} already active.")
+            else:
+                self._log(f"Remote mine: {room} added (1 miner, 2 haulers).")
+
+        self._run_async(fn, done)
+
+    def _on_remote_stop(self) -> None:
+        room = self.room_var.get().strip().upper()
+        if not room:
+            self._log("Stop remote: no room selected.")
+            return
+        self._log(f"Remote mine: removing {room}...")
+
+        def fn():
+            current = self.client.get_user_memory("remoteRooms") or []
+            updated = [r for r in current if r.get("room") != room]
+            return self.client.post_user_memory("remoteRooms", updated)
+
+        def done(result, error):
+            if error:
+                self._log(f"Stop remote failed: {error}")
+            else:
+                self._log(f"Remote mine: {room} removed.")
+
+        self._run_async(fn, done)
+
+    def _on_maintain_set(self) -> None:
+        room = self.room_var.get().strip().upper()
+        if not room:
+            self._log("Maintain: no room selected.")
+            return
+        self._log(f"Maintain: setting {room}...")
+
+        def fn():
+            return self.client.post_user_memory("maintainRoom", room)
+
+        def done(result, error):
+            if error:
+                self._log(f"Maintain set failed: {error}")
+            else:
+                self._log(f"Maintain: {room} set.")
+
+        self._run_async(fn, done)
+
+    def _on_maintain_stop(self) -> None:
+        self._log("Maintain: clearing...")
+
+        def fn():
+            return self.client.post_user_memory("maintainRoom", None)
+
+        def done(result, error):
+            if error:
+                self._log(f"Maintain stop failed: {error}")
+            else:
+                self._log("Maintain: cleared.")
 
         self._run_async(fn, done)
 
