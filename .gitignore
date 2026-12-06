@@ -30,3 +30,6 @@ archive/
 
 # Filedump output
 *_project_filedump.md
+
+# Generated colony intel reports
+colony_report.pdf
