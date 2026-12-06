@@ -1,0 +1,6 @@
+# Extra dependencies for colony_intel.py's `report` command (PDF generation).
+# The `pull` command only needs httpx (tools/requirements.txt).
+# Install with: pip install -r tools/requirements-report.txt
+matplotlib>=3.7
+numpy>=1.24
+reportlab>=4.0
