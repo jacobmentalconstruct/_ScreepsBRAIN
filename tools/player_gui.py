@@ -1283,8 +1283,8 @@ class PlayerGUI:
             if error:
                 self._log(f"survey refused: {error}")
                 return
-            self._log(f"Order sent: {result['order']['id']} survey — "
-                      "hit Refresh once it's resolved to see it drawn")
+            self._log(f"Order sent: {result['order']['id']} survey — auto-refreshing in 4 s…")
+            self.root.after(4000, self._on_refresh)
 
         self._run_async(fn, done)
 
@@ -1320,9 +1320,17 @@ class PlayerGUI:
                 self._log(f"refresh failed: {error}")
                 return
             self.last_status = result
-            if result.get("_survey"):
-                self.last_survey = result["_survey"]
+            survey = result.get("_survey")
+            if survey:
+                self.last_survey = survey
                 _save_data_cache({"lastSurvey": self.last_survey})
+                survey_room = survey.get("room", "?")
+                if survey_room == self.room:
+                    self._log(f"Survey loaded for {survey_room} @ tick {survey.get('tick','?')} — icons drawn.")
+                else:
+                    self._log(f"Survey for {survey_room} (not {self.room}) — navigate there to see icons.")
+            else:
+                self._log("No survey data yet — use Survey room, then Refresh.")
             self._render_status()
             self._render_room_info()
             self._redraw_markers()
@@ -1480,7 +1488,7 @@ class PlayerGUI:
             elif result and result.get("already"):
                 self._log(f"Remote mine: {room} already active.")
             else:
-                self._log(f"Remote mine: {room} added (1 miner, 2 haulers).")
+                self._log(f"Remote mine: {room} written — verify with Refresh or telemetry.")
 
         self._run_async(fn, done)
 
