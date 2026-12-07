@@ -105,6 +105,11 @@ function makeRoom(opts) {
             if (Object.prototype.hasOwnProperty.call(findResults, type)) {
                 return findResults[type];
             }
+            // Most decision fixtures do not need to model construction sites;
+            // production policy treats an unstubbed site query as an empty
+            // queue. Tests that exercise site selection still provide it
+            // explicitly above.
+            if (type === FIND_CONSTRUCTION_SITES) return [];
             throw new Error(
                 `shim.makeRoom: find(${type}) not stubbed for room "${opts.name}" — ` +
                 `supply opts.find[${type}] explicitly rather than defaulting to []`

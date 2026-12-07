@@ -53,6 +53,33 @@ section('Workforce classification');
 }
 
 // ===========================================================================
+section('TN1 — TeamNet memory preservation');
+// ===========================================================================
+{
+    const sysMemory = require('sys.memory');
+
+    shim.resetGame();
+    global.Game.time = 1100; // The cleanup pass runs on 100-tick boundaries.
+    global.Memory.creeps = {};
+    global.Memory.tnKey = 'secret-key-placeholder';
+    global.Memory.tn = { own: true };
+    global.Memory.tnRead = { Casualkilla420: { t: 1090 } };
+    global.Memory.teamNet = { Casualkilla420: { t: 1090, who: 'Casualkilla420' } };
+    global.Memory.unknownTeamNetScratch = { should: 'be removed' };
+
+    sysMemory.run();
+
+    assert('TN1: TeamNet read cursors survive memory cleanup',
+        global.Memory.tnRead && global.Memory.tnRead.Casualkilla420.t === 1090);
+    assert('TN1: cached ally reports survive memory cleanup',
+        global.Memory.teamNet && global.Memory.teamNet.Casualkilla420.who === 'Casualkilla420');
+    assert('TN1: the TeamNet key remains preserved',
+        global.Memory.tnKey === 'secret-key-placeholder');
+    assert('TN1: unrelated unknown memory is still purged',
+        global.Memory.unknownTeamNetScratch === undefined);
+}
+
+// ===========================================================================
 section('H2 — sys.epoch recovery selection (real consumer path)');
 // ===========================================================================
 {
@@ -64,7 +91,7 @@ section('H2 — sys.epoch recovery selection (real consumer path)');
     global.Game.creeps = { player_1: { name: 'player_1', memory: { role: 'player' } } };
     const roomA = shim.makeRoom({
         name: 'H2_CASE', rcl: 1, energyAvailable: 50, energyCapacityAvailable: 300,
-        find: { [FIND_MY_STRUCTURES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
+        find: { [FIND_MY_STRUCTURES]: [], [FIND_CONSTRUCTION_SITES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
     });
     const stateOnlyPlayer = sysEpoch.run(roomA);
 
@@ -84,7 +111,7 @@ section('H2 — sys.epoch recovery selection (real consumer path)');
     global.Game.creeps = { miner_1: { name: 'miner_1', memory: { role: 'miner' } } };
     const roomB = shim.makeRoom({
         name: 'H2_CASE', rcl: 1, energyAvailable: 50, energyCapacityAvailable: 300,
-        find: { [FIND_MY_STRUCTURES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
+        find: { [FIND_MY_STRUCTURES]: [], [FIND_CONSTRUCTION_SITES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
     });
     const stateWithMiner = sysEpoch.run(roomB);
 
@@ -1034,7 +1061,7 @@ section('Safeguard — fixture realism changes the real production decision');
 
     const emptySources = shim.makeRoom({
         name: 'FIXTURE_EMPTY', rcl: 1, energyCapacityAvailable: 300,
-        find: { [FIND_MY_STRUCTURES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
+        find: { [FIND_MY_STRUCTURES]: [], [FIND_CONSTRUCTION_SITES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
     });
     const realSources = shim.makeRoom({
         name: 'FIXTURE_REAL', rcl: 1, energyCapacityAvailable: 300,
@@ -2006,6 +2033,7 @@ section('Operation Stronghold — A1: E4 upgrader target bumped to 4');
         controller: { level: 3 },
         find: {
             [FIND_MY_STRUCTURES]: [{ structureType: STRUCTURE_TOWER }],
+            [FIND_CONSTRUCTION_SITES]: [{ structureType: STRUCTURE_RAMPART }],
             [FIND_HOSTILE_CREEPS]: [],
             [FIND_SOURCES]: [{ id: 's1', pos: { x: 10, y: 10 } }]
         }
@@ -2017,6 +2045,137 @@ section('Operation Stronghold — A1: E4 upgrader target bumped to 4');
     assert('A1: E4 upgrader target is 4',
         upgTarget === 4,
         `got ${upgTarget}`);
+}
+
+// ===========================================================================
+section('Operation Stronghold — B2: core construction gets growth priority');
+// ===========================================================================
+{
+    const sysEpoch = require('sys.epoch');
+
+    shim.nextTick();
+    shim.resetGame();
+    global.Memory.allies = [];
+    global.Memory.respawnBoost = true;
+    global.Game.creeps = {
+        miner_1: { name: 'miner_1', memory: { role: 'miner' } },
+        hauler_1: { name: 'hauler_1', memory: { role: 'hauler' } },
+        upgrader_1: { name: 'upgrader_1', memory: { role: 'upgrader' } }
+    };
+    const incomplete = shim.makeRoom({
+        name: 'B2_CORE_INCOMPLETE',
+        controller: { level: 4 },
+        energyCapacityAvailable: 800,
+        find: {
+            [FIND_MY_STRUCTURES]: [{ structureType: STRUCTURE_TOWER }],
+            [FIND_CONSTRUCTION_SITES]: [
+                { structureType: STRUCTURE_STORAGE },
+                { structureType: STRUCTURE_EXTENSION }
+            ],
+            [FIND_HOSTILE_CREEPS]: [],
+            [FIND_SOURCES]: [{ id: 's1', pos: { x: 10, y: 10 } }, { id: 's2', pos: { x: 40, y: 40 } }]
+        }
+    });
+    const incompleteState = sysEpoch.run(incomplete);
+    const incompleteUpgrader = incompleteState.roles.find(r => r.name === 'upgrader');
+
+    assert('B2: incomplete core is detected',
+        incompleteState.id === 'E5_RCL4_STORAGE_BOOST' && incompleteState.policy,
+        `got ${incompleteState.id}`);
+    assert('B2: core-incomplete boost does not add extra upgraders',
+        incompleteUpgrader.target === 4,
+        `got ${incompleteUpgrader.target}`);
+
+    shim.nextTick();
+    shim.resetGame();
+    global.Memory.allies = [];
+    global.Memory.respawnBoost = true;
+    global.Game.creeps = {
+        miner_1: { name: 'miner_1', memory: { role: 'miner' } },
+        hauler_1: { name: 'hauler_1', memory: { role: 'hauler' } },
+        upgrader_1: { name: 'upgrader_1', memory: { role: 'upgrader' } }
+    };
+    const complete = shim.makeRoom({
+        name: 'B2_CORE_COMPLETE',
+        controller: { level: 4 },
+        energyCapacityAvailable: 1300,
+        find: {
+            [FIND_MY_STRUCTURES]: [
+                { structureType: STRUCTURE_TOWER },
+                ...Array.from({ length: 20 }, () => ({ structureType: STRUCTURE_EXTENSION }))
+            ],
+            [FIND_CONSTRUCTION_SITES]: [],
+            [FIND_HOSTILE_CREEPS]: [],
+            [FIND_SOURCES]: [{ id: 's1', pos: { x: 10, y: 10 } }, { id: 's2', pos: { x: 40, y: 40 } }]
+        }
+    });
+    complete.storage = { store: { energy: 100000 } };
+    const completeState = sysEpoch.run(complete);
+    const completeUpgrader = completeState.roles.find(r => r.name === 'upgrader');
+
+    assert('B2: completed core permits normal growth boost',
+        completeUpgrader.target > 4,
+        `got ${completeUpgrader.target}`);
+}
+
+// ===========================================================================
+section('C1 — RCL3 tower-ready defense floor');
+// ===========================================================================
+{
+    const sysEpoch = require('sys.epoch');
+
+    shim.nextTick();
+    shim.resetGame();
+    global.Memory.allies = [];
+    global.Memory.respawnBoost = true;
+    global.Game.creeps = {
+        miner_1: { name: 'miner_1', memory: { role: 'miner' } },
+        hauler_1: { name: 'hauler_1', memory: { role: 'hauler' } },
+        upgrader_1: { name: 'upgrader_1', memory: { role: 'upgrader' } }
+    };
+    const towerReady = shim.makeRoom({
+        name: 'C1_TOWER_READY',
+        controller: { level: 3 },
+        energyCapacityAvailable: 800,
+        find: {
+            [FIND_MY_STRUCTURES]: [{ structureType: STRUCTURE_TOWER }],
+            [FIND_CONSTRUCTION_SITES]: [{ structureType: STRUCTURE_RAMPART }],
+            [FIND_HOSTILE_CREEPS]: [],
+            [FIND_SOURCES]: [{ id: 's1', pos: { x: 10, y: 10 } }, { id: 's2', pos: { x: 40, y: 40 } }]
+        }
+    });
+    const readyState = sysEpoch.run(towerReady);
+    assert('C1: RCL3 tower-ready room keeps a critical rampart floor during respawn growth',
+        readyState.policy.rampartTarget >= 50000,
+        `got ${readyState.policy.rampartTarget}`);
+    assert('D1: tower-ready room prioritizes ramparts before optional construction',
+        readyState.policy.buildPriority.indexOf(STRUCTURE_RAMPART) < readyState.policy.buildPriority.indexOf(STRUCTURE_EXTENSION),
+        `priority=${JSON.stringify(readyState.policy.buildPriority)}`);
+
+    shim.nextTick();
+    shim.resetGame();
+    global.Memory.allies = [];
+    global.Memory.respawnBoost = true;
+    global.Game.creeps = {
+        miner_1: { name: 'miner_1', memory: { role: 'miner' } },
+        hauler_1: { name: 'hauler_1', memory: { role: 'hauler' } },
+        upgrader_1: { name: 'upgrader_1', memory: { role: 'upgrader' } }
+    };
+    const preTower = shim.makeRoom({
+        name: 'C1_PRE_TOWER',
+        controller: { level: 3 },
+        energyCapacityAvailable: 800,
+        find: {
+            [FIND_MY_STRUCTURES]: [],
+            [FIND_CONSTRUCTION_SITES]: [],
+            [FIND_HOSTILE_CREEPS]: [],
+            [FIND_SOURCES]: [{ id: 's1', pos: { x: 10, y: 10 } }, { id: 's2', pos: { x: 40, y: 40 } }]
+        }
+    });
+    const preState = sysEpoch.run(preTower);
+    assert('C1: pre-tower RCL3 room does not get the defense floor early',
+        preState.policy.rampartTarget === 0,
+        `got ${preState.policy.rampartTarget}`);
 }
 
 // ===========================================================================
@@ -2136,6 +2295,7 @@ section('Operation Stronghold — B1: E5_RCL4_STORAGE epoch activates at RCL4');
         energyCapacityAvailable: 1300,
         find: {
             [FIND_MY_STRUCTURES]: [{ structureType: STRUCTURE_TOWER }],
+            [FIND_CONSTRUCTION_SITES]: [],
             [FIND_HOSTILE_CREEPS]: [],
             [FIND_SOURCES]: [{ id: 's1', pos: { x: 10, y: 10 } }, { id: 's2', pos: { x: 40, y: 40 } }]
         }
@@ -2383,7 +2543,7 @@ section('E: E6 epoch — remote income activation and role scaling');
         name: 'E1_CASE',
         controller: { level: 4 },
         energyCapacityAvailable: 1300,
-        find: { [FIND_MY_STRUCTURES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
+        find: { [FIND_MY_STRUCTURES]: [], [FIND_CONSTRUCTION_SITES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
     });
     // No room.storage — should stay E5
     roomE1.storage = undefined;
@@ -2410,7 +2570,7 @@ section('E: E6 epoch — remote income activation and role scaling');
         name: 'E2_CASE',
         controller: { level: 4 },
         energyCapacityAvailable: 1300,
-        find: { [FIND_MY_STRUCTURES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
+        find: { [FIND_MY_STRUCTURES]: [], [FIND_CONSTRUCTION_SITES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
     });
     roomE2.storage = { store: { [RESOURCE_ENERGY]: 5000 } };
 
@@ -2436,7 +2596,7 @@ section('E: E6 epoch — remote income activation and role scaling');
         name: 'E3_CASE',
         controller: { level: 4 },
         energyCapacityAvailable: 1300,
-        find: { [FIND_MY_STRUCTURES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
+        find: { [FIND_MY_STRUCTURES]: [], [FIND_CONSTRUCTION_SITES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
     });
     roomE3.storage = { store: { [RESOURCE_ENERGY]: 20000 } };
 
@@ -2462,7 +2622,7 @@ section('E: E6 epoch — remote income activation and role scaling');
         name: 'E4_CASE',
         controller: { level: 4 },
         energyCapacityAvailable: 1300,
-        find: { [FIND_MY_STRUCTURES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
+        find: { [FIND_MY_STRUCTURES]: [], [FIND_CONSTRUCTION_SITES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
     });
     // Storage >= 100000 (surplus band) + _remoteDelivered >= 5000 → full roster
     roomE4.storage = { store: { [RESOURCE_ENERGY]: 150000 } };
@@ -2510,7 +2670,7 @@ section('F: E6 hysteresis — activation/deactivation separation');
         name: 'F1_CASE',
         controller: { level: 4 },
         energyCapacityAvailable: 1300,
-        find: { [FIND_MY_STRUCTURES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
+        find: { [FIND_MY_STRUCTURES]: [], [FIND_CONSTRUCTION_SITES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
     });
     roomF1.storage = { store: { [RESOURCE_ENERGY]: 5000 } }; // dip below 10k but above 3k
 
@@ -2536,7 +2696,7 @@ section('F: E6 hysteresis — activation/deactivation separation');
         name: 'F2_CASE',
         controller: { level: 4 },
         energyCapacityAvailable: 1300,
-        find: { [FIND_MY_STRUCTURES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
+        find: { [FIND_MY_STRUCTURES]: [], [FIND_CONSTRUCTION_SITES]: [], [FIND_HOSTILE_CREEPS]: [], [FIND_SOURCES]: [] }
     });
     roomF2.storage = { store: { [RESOURCE_ENERGY]: 1500 } }; // crash below 3000
 
