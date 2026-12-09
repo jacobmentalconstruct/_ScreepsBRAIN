@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Screeps renderer spike</title>
+<style>
+  html,body,#room { width:100%; height:100%; margin:0; overflow:hidden; background:#050505; }
+  #status { position:absolute; top:8px; left:8px; color:#ddd; font:12px sans-serif; }
+</style>
+<div id="room"></div><div id="status">Loading official Screeps sample…</div>
+<script src="renderer.js"></script>
+<script src="renderer-metadata.js"></script>
+<script src="resource-map.js"></script>
+<script>
+(async () => {
+  const status = document.getElementById('status');
+  try {
+    const [terrain, samples] = await Promise.all([
+      fetch('terrain.json').then(r => r.json()),
+      fetch('sample.json').then(r => r.json())
+    ]);
+    const worldConfigs = {
+      ATTACK_PENETRATION: 10, CELL_SIZE: 100,
+      RENDER_SIZE: {width: 2048, height: 2048}, VIEW_BOX: 10000, ROOM_SIZE: 100,
+      BADGE_URL: 'https://screeps.com/api/user/badge-svg?username=%1',
+      metadata: window.RENDERER_METADATA,
+      gameData: {player:'561e4d4645f3f7244a7622e8',
+        showMyNames:{spawns:true,creeps:true}, showEnemyNames:{spawns:false,creeps:false},
+        showFlagsNames:true, showCreepSpeech:false, swampTexture:'animated'},
+      lighting:'normal', userOwnerColor:true, userFlagColor:true
+    };
+    GameRenderer.compileMetadata(worldConfigs.metadata);
+    const host = document.getElementById('room');
+    const game = new GameRenderer({size:{width:host.clientWidth,height:host.clientHeight},
+      resourceMap:window.resourceMap, worldConfigs, backgroundColor:0x050505,
+      useDefaultLogger:true});
+    await game.init(host);
+    await game.setTerrain(terrain);
+    game.resize();
+    game.zoomLevel = 0.2;
+    game.applyState(samples[0], 2.5);
+    window.applyRoomSnapshot = async (terrain, state) => {
+      if (terrain && !window.liveTerrainSet) {
+        await game.setTerrain(terrain);
+        window.liveTerrainSet = true;
+      }
+      game.applyState({info:state.info || {}, flags:state.flags || [],
+        visual:state.visual || '', users:state.users || {},
+        gameTime:state.gameTime || 0, objects:state.objects || []}, 2.5);
+      status.textContent = `Live room · tick ${state.gameTime || '?'} · ${state.objects.length} objects`;
+    };
+    let pan = null;
+    host.addEventListener('pointerdown', e => { pan = {x:e.clientX,y:e.clientY}; host.setPointerCapture(e.pointerId); });
+    host.addEventListener('pointermove', e => {
+      if (!pan) return;
+      game.pan(e.clientX - pan.x, e.clientY - pan.y);
+      pan = {x:e.clientX,y:e.clientY};
+    });
+    host.addEventListener('pointerup', () => { pan = null; });
+    host.addEventListener('wheel', e => {
+      e.preventDefault();
+      const rect = host.getBoundingClientRect();
+      game.zoomTo(Math.max(0.1, game.zoomLevel + (e.deltaY < 0 ? 0.05 : -0.05)),
+        e.clientX - rect.left, e.clientY - rect.top);
+    }, {passive:false});
+    new ResizeObserver(() => game.resize()).observe(host);
+    status.textContent = 'Official Screeps renderer · static sample';
+    window.spikeStatus = 'rendered';
+  } catch (error) {
+    status.textContent = `Renderer failed: ${error.message}`;
+    window.spikeStatus = `failed: ${error.message}`;
+  }
+})();
+</script>
+</html>

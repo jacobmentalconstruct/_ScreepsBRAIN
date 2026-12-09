@@ -27,6 +27,19 @@ data/                   App state: settings, cache, window pos (gitignored)
 
 ## Quick start
 
+### Live room renderer spike (Windows)
+
+The existing Tkinter player GUI now has a right-hand panel using the official
+Screeps renderer. Install `tools/requirements.txt`, then launch
+`python tools/player_gui.py W22S24 --shard shard1` (or choose another room and
+shard). The GUI reads the existing token source, fetches terrain once, and
+subscribes to that room over the Screeps WebSocket. The panel shows the official
+sample until live room data arrives. Drag to pan and use the mouse wheel to zoom.
+WebView2 is required on Windows. The page has no access to the token.
+
+This is a room-viewing spike; live room interaction remains in the existing
+Tkinter controls.
+
 ### 1. Install as a sidecar
 
 Clone this repository as `.ScreepsBRAIN` inside your Screeps game scripts folder:

@@ -20,10 +20,12 @@ import tkinter as tk
 import webbrowser
 from pathlib import Path
 from tkinter import ttk
+from tkwry import WebView
 
 sys.path.insert(0, str(Path(__file__).parent))
 
 import player_cli
+import live_room
 import screeps_entities
 from screeps_api import ScreepsAuthError, ScreepsRateLimitError
 
@@ -309,6 +311,7 @@ class PlayerGUI:
         # alongside the taller window the stacked mini-map produces.
         main.columnconfigure(0, weight=0)
         main.columnconfigure(1, weight=1)
+        main.columnconfigure(2, weight=1)
         main.rowconfigure(0, weight=0)
         main.rowconfigure(1, weight=0)
         main.rowconfigure(2, weight=0)
@@ -530,11 +533,34 @@ class PlayerGUI:
                                  highlightbackground=UI_BORDER)
         self.log_text.pack(fill="both", expand=True)
 
+        # Official renderer spike: a local page hosted by an embedded WebView2.
+        # It has no token or command bridge; the existing controls remain intact.
+        render_frame = ttk.LabelFrame(main, text="Screeps graphics · sample room")
+        render_frame.grid(row=0, column=2, rowspan=6, sticky="nsew", padx=(8, 0))
+        render_frame.columnconfigure(0, weight=1)
+        render_frame.rowconfigure(0, weight=1)
+        self.room_webview = WebView(
+            render_frame,
+            app=Path(__file__).parent / "room_renderer",
+            user_data_dir=_DATA_DIR / "renderer_profile",
+            csp=False,
+        )
+        self.room_webview.when_failed(
+            lambda exc: self._log(f"room renderer embed failed: {exc}"))
+        self._live_queue: queue.Queue = queue.Queue()
+        self._live_state: dict | None = None
+        self._live_terrain_sent = False
+        self._room_socket = (live_room.start(
+            room, shard, lambda state, name=room: self._live_queue.put((name, state)))
+            if room else None)
+        self._socket_room = room
+
         self._draw_grid()
         self._load_room()
         self._load_atlas()
         self._on_refresh()
         self.root.after(200, self._poll_work_queue)
+        self.root.after(200, self._poll_live_room)
 
         # Restore the window's last size/position, if any was saved. Applied
         # last, after every widget has already claimed its natural size --
@@ -546,8 +572,33 @@ class PlayerGUI:
         root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _on_close(self) -> None:
+        if self._room_socket:
+            self._room_socket.set()
         _save_window_geometry(self.root.geometry())
         self.root.destroy()
+
+    def _poll_live_room(self) -> None:
+        try:
+            while True:
+                name, update = self._live_queue.get_nowait()
+                if name != self._socket_room:
+                    continue
+                if "_connection_error" in update:
+                    self._log(f"room socket: {update['_connection_error']}")
+                else:
+                    self._live_state = update
+        except queue.Empty:
+            pass
+        if self._live_state and self.room_webview.ready:
+            encoded = self.terrain_cache.get(self.room, "")
+            if encoded and (self._live_terrain_sent or len(encoded) == 2500):
+                terrain = None if self._live_terrain_sent else live_room.terrain_tiles(encoded)
+                payload = json.dumps([terrain, self._live_state], separators=(",", ":"))
+                self.room_webview.eval_js(
+                    f"window.applyRoomSnapshot && window.applyRoomSnapshot(...{payload})")
+                self._live_terrain_sent = True
+                self._live_state = None
+        self.root.after(200, self._poll_live_room)
 
     # --- Dashboard popup ------------------------------------------------------
 
@@ -1084,6 +1135,23 @@ class PlayerGUI:
 
     def _load_room(self) -> None:
         room = self.room_var.get().strip() or self.room
+        if room != self._socket_room:
+            if self._room_socket:
+                self._room_socket.set()
+            try:
+                while True:
+                    self._live_queue.get_nowait()
+            except queue.Empty:
+                pass
+            self._room_socket = (live_room.start(
+                room, self.shard,
+                lambda state, name=room: self._live_queue.put((name, state)))
+                if room else None)
+            self._socket_room = room
+            self._live_state = None
+            self._live_terrain_sent = False
+            if self.room_webview.ready:
+                self.room_webview.eval_js("window.liveTerrainSet = false")
         self.room = room
         if room in self.terrain_cache:
             self._draw_grid()
