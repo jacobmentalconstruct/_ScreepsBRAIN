@@ -30,18 +30,29 @@
     };
     GameRenderer.compileMetadata(worldConfigs.metadata);
     const host = document.getElementById('room');
-    const game = new GameRenderer({size:{width:host.clientWidth,height:host.clientHeight},
+    const size = () => ({width:Math.max(1,host.clientWidth),height:Math.max(1,host.clientHeight)});
+    const game = new GameRenderer({size:size(),
       resourceMap:window.resourceMap, worldConfigs, backgroundColor:0x050505,
       useDefaultLogger:true});
     await game.init(host);
     await game.setTerrain(terrain);
-    game.resize();
-    game.zoomLevel = 0.2;
+    game.resize(size());
+    let autoFit = true;
+    const fitRoom = tiles => {
+      const {width,height} = size();
+      const span = tiles * worldConfigs.CELL_SIZE;
+      const zoom = Math.max(0.01, 0.94 * Math.min(width,height) / span);
+      game.zoomLevel = zoom;
+      game.app.stage.position.set((width - span * zoom) / 2,
+        (height - span * zoom) / 2);
+    };
+    fitRoom(100);
     game.applyState(samples[0], 2.5);
     window.applyRoomSnapshot = async (terrain, state) => {
       if (terrain && !window.liveTerrainSet) {
         await game.setTerrain(terrain);
         window.liveTerrainSet = true;
+        if (autoFit) fitRoom(50);
       }
       game.applyState({info:state.info || {}, flags:state.flags || [],
         visual:state.visual || '', users:state.users || {},
@@ -49,7 +60,7 @@
       status.textContent = `Live room · tick ${state.gameTime || '?'} · ${state.objects.length} objects`;
     };
     let pan = null;
-    host.addEventListener('pointerdown', e => { pan = {x:e.clientX,y:e.clientY}; host.setPointerCapture(e.pointerId); });
+    host.addEventListener('pointerdown', e => { autoFit = false; pan = {x:e.clientX,y:e.clientY}; host.setPointerCapture(e.pointerId); });
     host.addEventListener('pointermove', e => {
       if (!pan) return;
       game.pan(e.clientX - pan.x, e.clientY - pan.y);
@@ -58,11 +69,15 @@
     host.addEventListener('pointerup', () => { pan = null; });
     host.addEventListener('wheel', e => {
       e.preventDefault();
+      autoFit = false;
       const rect = host.getBoundingClientRect();
       game.zoomTo(Math.max(0.1, game.zoomLevel + (e.deltaY < 0 ? 0.05 : -0.05)),
         e.clientX - rect.left, e.clientY - rect.top);
     }, {passive:false});
-    new ResizeObserver(() => game.resize()).observe(host);
+    new ResizeObserver(() => {
+      game.resize(size());
+      if (autoFit) fitRoom(window.liveTerrainSet ? 50 : 100);
+    }).observe(host);
     status.textContent = 'Official Screeps renderer · static sample';
     window.spikeStatus = 'rendered';
   } catch (error) {

@@ -301,8 +301,10 @@ class PlayerGUI:
         root.columnconfigure(0, weight=1)
         root.rowconfigure(0, weight=1)
 
-        main = ttk.Frame(root, padding=8)
-        main.grid(row=0, column=0, sticky="nsew")
+        panes = ttk.PanedWindow(root, orient="horizontal")
+        panes.grid(row=0, column=0, sticky="nsew")
+        main = ttk.Frame(panes, padding=8)
+        panes.add(main, weight=2)
         # Column 0 (mini-map + canvas, stacked) is a fixed-size room view and
         # does not stretch. Column 1 (controls/panels) is the actual right
         # column now that the mini-map moved out of its own column -- it
@@ -311,7 +313,6 @@ class PlayerGUI:
         # alongside the taller window the stacked mini-map produces.
         main.columnconfigure(0, weight=0)
         main.columnconfigure(1, weight=1)
-        main.columnconfigure(2, weight=1)
         main.rowconfigure(0, weight=0)
         main.rowconfigure(1, weight=0)
         main.rowconfigure(2, weight=0)
@@ -535,12 +536,13 @@ class PlayerGUI:
 
         # Official renderer spike: a local page hosted by an embedded WebView2.
         # It has no token or command bridge; the existing controls remain intact.
-        render_frame = ttk.LabelFrame(main, text="Screeps graphics · sample room")
-        render_frame.grid(row=0, column=2, rowspan=6, sticky="nsew", padx=(8, 0))
-        render_frame.columnconfigure(0, weight=1)
-        render_frame.rowconfigure(0, weight=1)
+        render_frame = ttk.Frame(panes)
+        panes.add(render_frame, weight=1)
+        ttk.Label(render_frame, text="Screeps graphics · live room").pack(anchor="w")
+        web_host = tk.Frame(render_frame, background=UI_BG)
+        web_host.pack(fill="both", expand=True)
         self.room_webview = WebView(
-            render_frame,
+            web_host,
             app=Path(__file__).parent / "room_renderer",
             user_data_dir=_DATA_DIR / "renderer_profile",
             csp=False,
