@@ -2050,10 +2050,15 @@ def main() -> int:
     _startup_settings = _load_gui_settings()
     parser.add_argument("room", nargs="?", default=_startup_settings.get("homeRoom", HOME_ROOM))
     parser.add_argument("--shard", default="shard1")
+    parser.add_argument("--legacy", action="store_true", help="open the original operations surface")
     args = parser.parse_args()
 
     root = tk.Tk()
-    PlayerGUI(root, args.room, args.shard)
+    if args.legacy:
+        PlayerGUI(root, args.room, args.shard)
+    else:
+        from classic_gui import ClassicGUI
+        ClassicGUI(root, args.room, args.shard)
     root.mainloop()
     return 0
 

@@ -6,7 +6,9 @@ Sidecar app for a Screeps bot — Python control surface, test suite, and toolin
 
 ```
 tools/
-  player_gui.py         Tkinter control surface (stdlib + httpx)
+  player_gui.py         GUI entry point and original control surface
+  classic_gui.py        Classic room client shell and live feed bridge
+  room_renderer/        Official renderer assets and local room pages
   player_cli.py         CLI front-end for player/protege bodies
   player_agent.py       Ollama-driven autonomous protege loop
   screeps_api.py        Rate-limited Screeps REST client
@@ -27,20 +29,23 @@ data/                   App state: settings, cache, window pos (gitignored)
 
 ## Quick start
 
-### Live room renderer spike (Windows)
+### Classic room client prototype (Windows)
 
-The existing Tkinter player GUI now has a right-hand panel using the official
-Screeps renderer. Install `tools/requirements.txt`, then launch
+The default window is a classic Screeps-style layout around the official live
+room renderer. Install `tools/requirements.txt`, then launch
 `python tools/player_gui.py W22S24 --shard shard1` (or choose another room and
 shard). The GUI reads the existing token source, fetches terrain once, and
-subscribes to that room over the Screeps WebSocket. The panel shows the official
-sample until live room data arrives. Drag the divider to resize the room view;
-the room fits the panel until you pan or zoom it. Drag inside the view to pan
-and use the mouse wheel to zoom.
-WebView2 is required on Windows. The page has no access to the token.
+subscribes to that room over the Screeps WebSocket. The room shows the official
+sample until live data arrives. Drag either divider to resize the upper room,
+sidebar, and bottom dock. Drag inside the room to pan; use the mouse wheel to
+zoom. The sidebar shows the room owner, current room terrain preview, cursor
+tile, and selected object data. Script, console, memory, account, and display
+settings are visual previews at this stage. WebView2 is required on Windows.
+The page has no access to the token.
 
-This is a room-viewing spike; live room interaction remains in the existing
-Tkinter controls.
+The original control surface remains available separately with
+`python tools/player_gui.py W22S24 --legacy`. It has not been integrated into
+the new shell.
 
 ### 1. Install as a sidecar
 
@@ -63,7 +68,8 @@ Use `help()` in the Screeps console for the full in-game command reference.
 
 ## Tool setup
 
-The player tools (`player_gui.py`, `player_cli.py`, `player_agent.py`) need one dependency (`httpx`). Create a venv in the sidecar root:
+The player tools need the dependencies listed in `tools/requirements.txt`.
+Create a venv in the sidecar root:
 
 ```powershell
 cd .ScreepsBRAIN
@@ -72,7 +78,7 @@ python -m venv .venv
 pip install -r tools/requirements.txt
 ```
 
-`player_gui.py` can also run with any Python that has `httpx` on the path — no activation required if it's already installed.
+`player_gui.py` can also run with any Python that has those dependencies on its path.
 
 The capture pipeline (`screeps_capture.py`) has heavier dependencies and uses a separate venv managed by `.mapper\setup_env.bat`. See `.mapper\` for setup instructions.
 

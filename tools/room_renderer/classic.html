@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Screeps: World</title>
+<style>
+  :root{color-scheme:dark;--bg:#101318;--panel:#1b2026;--line:#343c45;--text:#c8d1d8;--muted:#83909a;--accent:#d6a34c;--side:260px;--dock:27%}
+  *{box-sizing:border-box}html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:12px/1.4 Segoe UI,Arial,sans-serif;overflow:hidden}
+  button,input{font:inherit}button{cursor:pointer;color:var(--text)}
+  .app{height:100%;display:flex;flex-direction:column;min-width:740px}
+  header{height:48px;flex:none;display:flex;align-items:center;gap:15px;padding:0 12px;background:#191f26;border-bottom:1px solid #3c444d}
+  .brand{color:#f0bb61;font-size:18px;font-weight:800;letter-spacing:.08em}.brand b{color:#fff}
+  nav{display:flex;align-items:stretch;height:100%;gap:2px;margin-left:18px}nav span{padding:16px 10px;color:#9ba8b2}nav .active{color:white;border-bottom:2px solid var(--accent);background:#252d35}
+  .account{margin-left:auto;color:var(--muted);white-space:nowrap}.avatar{display:inline-grid;place-items:center;width:26px;height:26px;margin-right:7px;background:#43505d;color:#dbe8ef;border-radius:50%;font-weight:bold}
+  .headbutton{border:1px solid #5b6772;background:#26313b;padding:6px 9px;border-radius:3px}
+  .upper{height:calc(100% - var(--dock) - 53px);min-height:230px;display:flex;overflow:hidden}
+  .viewport{position:relative;flex:1;min-width:260px;background:#050505;overflow:hidden}
+  #room{position:absolute;inset:0}#room canvas{display:block}
+  .room-overlay{position:absolute;z-index:2;top:10px;left:10px;background:#10161dcc;border:1px solid #4d5c68;padding:5px 8px;pointer-events:none}
+  .edge{position:absolute;z-index:2;color:#a6b5bd;background:#11182099;padding:4px 6px;pointer-events:none}.north{top:50px;left:50%;transform:translateX(-50%)}.south{bottom:8px;left:50%;transform:translateX(-50%)}.west{left:5px;top:50%}.east{right:5px;top:50%}
+  .splitter-v{width:6px;flex:none;cursor:col-resize;background:#323b44;border-left:1px solid #59636b;border-right:1px solid #59636b}
+  aside{width:var(--side);min-width:210px;max-width:45%;overflow:auto;background:#1b2026;border-left:1px solid #101316}
+  .room-head{padding:10px;border-bottom:1px solid var(--line)}.room-head strong{display:block;font-size:15px;color:#e5edf2}.sub{color:var(--muted);margin-top:3px}
+  details{border-bottom:1px solid var(--line)}summary{list-style:none;padding:7px 10px;background:#252c34;color:#d4dce2;cursor:pointer;text-transform:uppercase;letter-spacing:.06em;font-size:11px}summary:before{content:'▾';color:var(--accent);margin-right:7px}details:not([open]) summary:before{content:'▸'}
+  .section{padding:9px 10px}.placeholder{color:var(--muted);font-style:italic}.checks label{display:block;margin:5px 0}.checks input{accent-color:#cc9b4c}
+  .mini{width:100%;height:120px;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:#151b20}.mini div{display:grid;place-items:center;background:#2d343b;color:#8f9ba5;font-size:10px}.mini .current{position:relative;outline:2px solid #d3a550;outline-offset:-2px;color:white;background:#3b454a}.mini canvas{width:100%;height:100%;image-rendering:pixelated}.mini .current span{position:absolute;background:#111b22c9;padding:1px 3px}
+  .kv{display:grid;grid-template-columns:75px 1fr;gap:3px 6px}.kv span:nth-child(odd){color:var(--muted)}.kv span:nth-child(even){overflow-wrap:anywhere}
+  .splitter-h{height:5px;flex:none;cursor:row-resize;background:#424c55}
+  .dock{height:var(--dock);min-height:120px;display:flex;flex-direction:column;overflow:hidden;border-top:1px solid #5a6670;background:#171c22}
+  .tabs{height:29px;display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:#202730}.tab{min-width:100px;border:0;border-right:1px solid #3b454d;background:transparent}.tab.active{background:#161b21;border-top:2px solid var(--accent);color:#fff}.dock-right{margin-left:auto;padding:7px 12px;color:var(--muted)}
+  .tabbody{flex:1;min-height:0;display:none}.tabbody.active{display:flex}.tree{width:190px;overflow:auto;border-right:1px solid var(--line);padding:8px;color:#aebbc4}.tree div{padding:2px 4px}.tree .selected{background:#34414a;color:white}
+  .editor{flex:1;overflow:auto;padding:9px 12px;font:12px/1.6 Consolas,monospace;color:#a9d2ea}.codekey{color:#ce9bd7}.codestr{color:#d8b574}.docknote{position:absolute;right:12px;color:var(--muted)}
+  .console,.memory{flex:1;display:flex;flex-direction:column;min-height:0}.output{flex:1;overflow:auto;padding:8px 12px;font:12px/1.5 Consolas,monospace;color:#aab8c2}.entry{border-top:1px solid var(--line);padding:5px 8px;display:flex;gap:8px}.entry input{flex:1;background:#11161b;color:#aab8c2;border:1px solid #42505a;padding:5px}.entry input:disabled{opacity:.65}
+  .memory{padding:8px 12px;color:#9cafb9;font:12px/1.5 Consolas,monospace}.memory details{border:0}.memory summary{padding:2px;background:transparent;text-transform:none;letter-spacing:normal}
+  #selection-ring{position:absolute;z-index:2;border:2px solid #f2c065;box-shadow:0 0 9px #e8a743;pointer-events:none;display:none}
+</style>
+<div class="app">
+  <header><div class="brand">◈ <b>SCREEPS</b></div><nav><span class="active">WORLD</span><span>MAP</span><span>RANKINGS</span></nav><div class="account"><span class="avatar">?</span><span id="account">Player</span> &nbsp;│&nbsp; CPU — &nbsp; GCL —</div><button class="headbutton" title="Settings preview">⚙</button></header>
+  <div class="upper" id="upper"><div class="viewport" id="viewport"><div id="room"></div><div class="room-overlay" id="live-status">Loading Screeps room…</div><div id="selection-ring"></div><span class="edge north">▲</span><span class="edge south">▼</span><span class="edge west">◀</span><span class="edge east">▶</span></div><div class="splitter-v" id="split-v"></div><aside id="sidebar"><div class="room-head"><strong id="room-name">shard1 / W22S24</strong><div class="sub" id="room-meta">Owner and controller information pending</div></div><details open><summary>World map</summary><div class="section"><div class="mini" id="mini"></div><div class="sub">Nearby rooms · selected room centered</div></div></details><details open><summary>Display options</summary><div class="section checks"><label><input type="checkbox" checked id="show-names"> Creep names</label><label><input type="checkbox" checked id="show-flags"> Flags</label><label><input type="checkbox" checked id="show-speech"> Creep speech</label><label><input type="checkbox" checked id="show-visuals"> Game visuals</label><label><input type="checkbox" checked id="smooth"> Smooth animations</label><div class="sub">Visual controls are preview settings.</div></div></details><details><summary>Invasion</summary><div class="section" id="invasion">No hostile activity reported.</div></details><details open><summary>Cursor</summary><div class="section kv"><span>X</span><span id="cursor-x">—</span><span>Y</span><span id="cursor-y">—</span><span>Terrain</span><span id="cursor-terrain">—</span></div></details><details open><summary>Selected object</summary><div class="section" id="inspector"><span class="placeholder">Click an object in the room to inspect it.</span></div></details></aside></div>
+  <div class="splitter-h" id="split-h"></div><div class="dock" id="dock"><div class="tabs"><button class="tab active" data-tab="script">SCRIPT</button><button class="tab" data-tab="console">CONSOLE</button><button class="tab" data-tab="memory">MEMORY</button><span class="dock-right">Local layout preview · live room feed</span></div><div class="tabbody active" id="tab-script"><div class="tree"><strong>Modules</strong><div class="selected">▸ main</div><div>▸ config</div><div>▸ role.player</div><div>▸ sys.intel</div><div class="sub">Source editor preview</div></div><div class="editor"><span class="codekey">module.exports.loop</span> = <span class="codekey">function</span> () {<br>&nbsp;&nbsp;<span class="codestr">// Script editing is not connected in this layout spike.</span><br>};</div></div><div class="tabbody" id="tab-console"><div class="console"><div class="output" id="console-output">Console stream is not connected in this layout spike.</div><div class="entry"><input disabled placeholder="Console command entry · preview only"><button disabled>Send</button></div></div></div><div class="tabbody" id="tab-memory"><div class="memory"><details open><summary>Memory</summary><div style="padding-left:18px;color:#83909a">Live Memory inspector is not connected in this layout spike.</div></details></div></div></div>
+</div>
+<script src="renderer.js"></script><script src="renderer-metadata.js"></script><script src="resource-map.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const app = document.querySelector('.app');
+  const viewport = $('viewport');
+  let game, roomState, terrain, live=false, autoFit=true, dragPan=null, selected=null, room='W22S24', shard='shard1';
+  window.classicNotice = message => { $('live-status').textContent=message; };
+  document.querySelectorAll('.tab').forEach(button=>button.onclick=()=>{
+    document.querySelectorAll('.tab,.tabbody').forEach(node=>node.classList.remove('active'));
+    button.classList.add('active'); $('tab-'+button.dataset.tab).classList.add('active');
+  });
+  const split=(handle,axis)=>{handle.addEventListener('pointerdown',e=>{handle.setPointerCapture(e.pointerId);const move=ev=>{
+    if(axis==='x')app.style.setProperty('--side',Math.max(210,Math.min(450,innerWidth-ev.clientX))+'px');
+    else app.style.setProperty('--dock',Math.max(120,Math.min(innerHeight-260,innerHeight-ev.clientY))+'px');
+  };const end=()=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end)};
+  handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);});};
+  split($('split-v'),'x');split($('split-h'),'y');
+  const size=()=>({width:Math.max(1,viewport.clientWidth),height:Math.max(1,viewport.clientHeight)});
+  const fit=tiles=>{if(!game)return;const {width,height}=size(), span=tiles*100;
+    const zoom=.94*Math.min(width,height)/span;game.zoomLevel=zoom;
+    game.app.stage.position.set((width-span*zoom)/2,(height-span*zoom)/2);updateRing();};
+  const worldConfigs={ATTACK_PENETRATION:10,CELL_SIZE:100,RENDER_SIZE:{width:2048,height:2048},VIEW_BOX:10000,ROOM_SIZE:100,
+    BADGE_URL:'https://screeps.com/api/user/badge-svg?username=%1',metadata:window.RENDERER_METADATA,
+    gameData:{player:'561e4d4645f3f7244a7622e8',showMyNames:{spawns:true,creeps:true},showEnemyNames:{spawns:false,creeps:false},showFlagsNames:true,showCreepSpeech:false,swampTexture:'animated'},
+    lighting:'normal',userOwnerColor:true,userFlagColor:true};
+  const pending=[];
+  window.applyClassicRoom=(name,selectedShard,tiles,state)=>{if(!game){pending.push([name,selectedShard,tiles,state]);return;}
+    room=name;shard=selectedShard;roomState=state;
+    if(tiles){terrain=tiles;game.setTerrain(tiles);live=true;if(autoFit)fit(50);drawMap();}
+    game.applyState({info:state.info||{},flags:state.flags||[],visual:state.visual||'',users:state.users||{},gameTime:state.gameTime||0,objects:state.objects||[]},2.5);
+    $('room-name').textContent=`${shard} / ${room}`;$('live-status').textContent=`${room} · tick ${state.gameTime||'?'} · ${(state.objects||[]).length} objects`;
+    updateRoomMeta();updateInvasion();if(selected)inspect(selected._id);
+  };
+  function updateRoomMeta(){const controller=roomState?.objects.find(o=>o.type==='controller');
+    const owner=controller?.user&&roomState.users?.[controller.user]?.username;
+    $('room-meta').textContent=(owner?`Owner: ${owner}`:'Unowned or unknown')+(controller?.level?` · RCL ${controller.level}`:'');
+  }
+  function updateInvasion(){
+    $('invasion').textContent='Invasion status is not connected yet.';
+  }
+  function drawMap(){const root=$('mini');root.replaceChildren();for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+    const cell=document.createElement('div');cell.className=!x&&!y?'current':'';
+    if(!x&&!y){const canvas=document.createElement('canvas');canvas.width=50;canvas.height=50;
+      const ctx=canvas.getContext('2d');ctx.fillStyle='#686e77';ctx.fillRect(0,0,50,50);
+      for(const tile of terrain||[]){ctx.fillStyle=tile.type==='wall'?'#20252c':'#82683e';ctx.fillRect(tile.x,tile.y,1,1);}
+      const label=document.createElement('span');label.textContent=room;cell.append(canvas,label);
+    }else cell.textContent='·';root.append(cell);}}
+  function tileAt(e){if(!game)return null;const rect=viewport.getBoundingClientRect();const scale=game.zoomLevel,p=game.app.stage.position;
+    const x=Math.floor((e.clientX-rect.left-p.x)/(100*scale)),y=Math.floor((e.clientY-rect.top-p.y)/(100*scale));
+    return x>=0&&x<50&&y>=0&&y<50?{x,y}:null;}
+  function updateCursor(e){const tile=tileAt(e);$('cursor-x').textContent=tile?.x??'—';$('cursor-y').textContent=tile?.y??'—';
+    $('cursor-terrain').textContent=tile?(terrain?.find(t=>t.x===tile.x&&t.y===tile.y)?.type||'plain'):'—';}
+  function updateRing(){const ring=$('selection-ring');if(!selected||!game){ring.style.display='none';return;}
+    const scale=game.zoomLevel,p=game.app.stage.position;ring.style.cssText=`display:block;left:${p.x+selected.x*100*scale}px;top:${p.y+selected.y*100*scale}px;width:${100*scale}px;height:${100*scale}px`;}
+  function inspect(id){selected=roomState?.objects.find(o=>o._id===id)||null;const root=$('inspector');root.replaceChildren();
+    if(!selected){root.textContent='No object selected.';updateRing();return;}
+    const rows=[['Type',selected.type],['ID',selected._id],['Name',selected.name],['Owner',roomState.users?.[selected.user]?.username],['Position',`${selected.x}, ${selected.y}`],
+      ['Hits',selected.hits!=null?`${selected.hits} / ${selected.hitsMax??'—'}`:null],['Fatigue',selected.fatigue],['TTL',selected.ticksToLive],
+      ['Level',selected.level],['Progress',selected.progress],['Downgrade',selected.downgradeTime],['Energy',selected.energy],['Store',selected.store?JSON.stringify(selected.store):null],['Body',selected.body?.map(p=>p.type).join(', ')]];
+    const list=document.createElement('div');list.className='kv';for(const [key,value] of rows){if(value==null)continue;const k=document.createElement('span'),v=document.createElement('span');k.textContent=key;v.textContent=String(value);list.append(k,v);}root.append(list);updateRing();}
+  viewport.addEventListener('pointermove',e=>{updateCursor(e);if(dragPan&&game){
+    const dx=e.clientX-dragPan.x,dy=e.clientY-dragPan.y;
+    dragPan.moved ||= Math.abs(e.clientX-dragPan.startX)+Math.abs(e.clientY-dragPan.startY)>4;
+    if(dragPan.moved){autoFit=false;game.pan(dx,dy);updateRing();}
+    dragPan.x=e.clientX;dragPan.y=e.clientY;}});
+  viewport.addEventListener('pointerdown',e=>{dragPan={x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false};viewport.setPointerCapture(e.pointerId)});
+  viewport.addEventListener('pointerup',e=>{if(dragPan&&!dragPan.moved){const tile=tileAt(e);
+    const obj=roomState?.objects.find(o=>tile&&o.x===tile.x&&o.y===tile.y);inspect(obj?._id);}dragPan=null;});
+  viewport.addEventListener('wheel',e=>{e.preventDefault();autoFit=false;const r=viewport.getBoundingClientRect();game.zoomTo(Math.max(.05,game.zoomLevel+(e.deltaY<0?.03:-.03)),e.clientX-r.left,e.clientY-r.top);updateRing();},{passive:false});
+  new ResizeObserver(()=>{if(game){game.resize(size());if(autoFit)fit(live?50:100);}}).observe(viewport);
+  (async()=>{try{const [sampleTerrain,samples]=await Promise.all([fetch('terrain.json').then(r=>r.json()),fetch('sample.json').then(r=>r.json())]);
+    GameRenderer.compileMetadata(worldConfigs.metadata);game=new GameRenderer({size:size(),resourceMap:window.resourceMap,worldConfigs,backgroundColor:0x050505,useDefaultLogger:true});
+    await game.init($('room'));await game.setTerrain(sampleTerrain);fit(100);game.applyState(samples[0],2.5);
+    $('live-status').textContent='Official Screeps sample · waiting for live room';while(pending.length)window.applyClassicRoom(...pending.shift());
+  }catch(error){$('live-status').textContent=`Renderer failed: ${error.message}`;}})();
+  drawMap();
+})();
+</script>
+</html>
